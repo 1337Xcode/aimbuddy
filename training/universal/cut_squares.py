@@ -56,6 +56,8 @@ BLUR_SHARE = 0.15               # share of training squares with motion blur
 COVER_SHARE = 0.15              # share of training squares with a player partly covered
 FACE_MAX_ASPECT = 1.3           # a labelled person no taller than this many widths...
 FACE_MIN_HEAD = 0.35            # ...whose head is over this share of its height is a face on a broadcast panel
+# body labels of first-person videos judged by eye: {video: {frame: [[x0, y0, x1, y1, verdict], ...]}}
+VIEWMODEL_VERDICTS = json.loads((pathlib.Path(__file__).parent / "viewmodel_verdicts.json").read_text(encoding="utf-8"))
 
 
 class Labels:
@@ -280,8 +282,28 @@ def label_video(record, path):
               if (index, k) not in own and (person.is_player() or person.is_unsure())]
     fixed = {key for key, decided in zip(others, fixed_on_screen([(i, people[i][0][k].box) for i, k in others],
                                                                   len(people)), strict=True) if decided}
-    return {index: frame_labels(index, found, flat, own, set(placed), fixed, usual, cached[index], first_person)
-            for index, (found, flat) in people.items()}
+    labels = {index: frame_labels(index, found, flat, own, set(placed), fixed, usual, cached[index], first_person)
+              for index, (found, flat) in people.items()}
+    if first_person:
+        apply_viewmodel_verdicts(labels, VIEWMODEL_VERDICTS.get(record["video"], {}), cached)
+    return labels
+
+
+def apply_viewmodel_verdicts(labels, verdicts, cached):
+    """Moves the body labels judged by eye in a first-person video (viewmodel_verdicts.json): the player's own hands or
+    gun (S) become the own character, which the app drops, and anything judged not a player or not sure is painted grey.
+    The teachers take the hands and gun at the bottom of the screen for a player in about two of five such boxes."""
+    for frame, judged in verdicts.items():
+        here = labels.get(int(frame))
+        if here is None:
+            continue
+        for *box, verdict in judged:
+            match = next((b for b in here.bodies if all(abs(b[i] - box[i]) <= 1 for i in range(4))), None)
+            if match is None:
+                continue
+            here.bodies.remove(match)
+            (here.own if verdict == "S" else here.grey).append(match)
+        here.heads = heads_in(cached[int(frame)], here.bodies)
 
 
 def frame_labels(index, found, flat, own, placed, fixed, usual, boxes, first_person=False):
