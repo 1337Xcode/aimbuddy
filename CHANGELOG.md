@@ -20,6 +20,7 @@ Dates are in ISO-8601 (YYYY-MM-DD).
 
 ### Fixed
 - Enemies standing close together no longer pull the aim back and forth. A detector often draws one box round two people who overlap; that box was taken for one of them, which moved its target to the middle of the pair and doubled its width, so the box jumped and the aim followed. Such a box now keeps every target inside it where it was, and moves none of them. In the simulated game, with two enemies 50 px apart boxed as one in 30% of the frames, some head was under the crosshair 100%, 100% and 99.5% of the time at 60, 30 and 15 detections a second, instead of 96.2%, 94.6% and 85.3%, and the assist turned the camera 0, 1 and 11 px a second instead of 29, 26 and 31. The gameplay clips score the same as before.
+- The assist no longer starts on, or switches to, a target that has not been seen for longer than the tracker's hold. Such a box is only a guess at where a player was, and it often sat on the crosshair after the player died, or on the ground or a wall after they left. On the third-person test clips the frames whose nearest target in reach was on no player fell by 29%, 25% and 31% at 30, 60 and 15 detections a second, and the frames with a player to follow by 3%. In the simulated game, one case did worse: a runner hiding 0.3 s of every 1.2 s, at 15 detections a second, was missed on 20% of returns instead of 8%.
 
 ## [0.3.5-beta.3] - 2026-11-05
 

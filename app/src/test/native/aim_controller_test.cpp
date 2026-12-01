@@ -276,6 +276,33 @@ TEST(aim_ignores_targets_outside_the_field_of_view) {
     CHECK(!controller.isTouching());
 }
 
+TEST(aim_does_not_take_up_a_target_that_is_fading_out) {
+    CameraMotion motion;
+    AimController controller(baseSettings(), &motion);
+    controller.setCrosshair(1200.0f, 540.0f);
+    Tracker tracker;
+    const ModelProfile profile = ModelProfile::defaultsFor(1);
+    for (int i = 0; i < 6; ++i) {
+        Detection d;
+        d.x = 1300.0f;
+        d.y = 450.0f;
+        d.width = 60.0f;
+        d.height = 180.0f;
+        d.score = 0.9f;
+        tracker.update(&d, 1, i * 16 * kMs, nullptr);
+    }
+    // The player is gone, as when they die under the crosshair: empty results past the 120 ms hold, while the box
+    // the tracker still draws is fading out. It marks where someone was, so the assist must not start on it.
+    for (int i = 6; i < 18; ++i) {
+        tracker.update(nullptr, 0, i * 16 * kMs, nullptr);
+    }
+    const int64_t nowNs = 18 * 16 * kMs;
+    TrackView view;
+    CHECK(tracker.snapshot(nowNs, &view, 1, false) == 1 && view.opacity > 0.6f && view.opacity < 1.0f);
+    CHECK(controller.step(nowNs, tracker, profile, PlayerInput()).action == AimAction::kNone);
+    CHECK(controller.lockedTrackId() == -1);
+}
+
 TEST(aim_keeps_its_target_when_a_rival_is_only_slightly_closer) {
     CameraMotion motion;
     AimController controller(baseSettings(), &motion);
