@@ -22,6 +22,8 @@ matplotlib>=3.7.0
 seaborn>=0.12.0
 psutil>=5.9.0
 
-# ONNX export (optional, for verification)
+# ONNX export (optional, for verification), and converting an ONNX model to NCNN
 onnx>=1.14.0
+# The converter scripts/11_convert_onnx.bat runs; the version Ultralytics' NCNN export installs
+pnnx==20260526
 onnxruntime>=1.15.0
