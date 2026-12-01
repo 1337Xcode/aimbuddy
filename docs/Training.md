@@ -101,6 +101,7 @@ Run from the `training/` directory:
 | `scripts\08_auto_label.bat` | Use a large teacher model to label frames automatically |
 | `scripts\09_mine_negatives.bat` | Add empty-label samples (menus, vehicles, NPCs) to suppress false positives |
 | `scripts\10_active_learning.bat` | After first training, surface unlabeled frames most worth labelling next |
+| `scripts\11_convert_onnx.bat` | Convert an ONNX detector into the app's NCNN files |
 
 ### Preflight Strictness Modes
 
@@ -315,6 +316,21 @@ yolo export model=best.pt format=litert imgsz=256
 - **Output.** Keep the default raw output. An export with `nms=False` puts out finished boxes in rows of six numbers, which the app cannot tell from a two-class model without a description, and an imported file has none.
 - **Versions.** From Ultralytics 8.4.83, `format=tflite` is the same as `format=litert`, which runs on Linux and macOS and writes a model that takes its picture as colour planes. Older versions write one that takes it pixel by pixel. The app reads either, and float or 8-bit integer inputs and outputs, from the model itself.
 - **Classes.** Without a description, one class is an enemy, and two are an enemy and its head; further classes are left out.
+
+## ONNX Models
+
+The app does not run `.onnx` files, but an ONNX export of a YOLO detector converts into an NCNN model, which it does run:
+
+```powershell
+scripts\11_convert_onnx.bat "C:\path\to\model.onnx"
+```
+
+The conversion uses pnnx, the converter the NCNN export uses, and writes `model.param`, `model.bin` and `model.json` to `training/outputs/export/`, where it replaces an earlier export or conversion. Import the `.param` and `.bin` under Models, Import. For YOLO26n exported to ONNX at 256 px, the converted model put out the same numbers as Ultralytics' own NCNN export, to within 0.008 px for boxes and 0.000003 for scores, on five game screenshots.
+
+- **Why not ONNX Runtime in the app.** Its Android library for arm64 is 13.7 MB compressed, more than the whole APK (10.6 MB). It also brings no faster backend: on the processor it runs XNNPACK, as the TFLite path does, and its ways onto the GPU are NNAPI, which Android deprecated in Android 15, and Qualcomm's QNN, for Snapdragon phones only. NCNN reaches the GPU through Vulkan and LiteRT through OpenCL on any phone that has them.
+- **Size.** A model that leaves its picture size open needs `--size 256` (or the size it was trained for). A model for 640 px pictures converts, but does about six times the work of one for 256 px; re-export it at 256 or 320 if you have its weights.
+- **Classes.** Imported on its own, a model's first class is taken as an enemy (with two classes, the second as its head) and further classes are left out, which suits a COCO model, whose class 0 is a person. `model.json` says the same and is what the model store reads; see [model/README.md](../model/README.md).
+- **Output.** Export with Ultralytics' default raw output, which is what the conversion was checked on.
 
 Path format note:
 - Configuration paths intentionally use forward slashes (`/`) for cross-platform behavior, including on Windows.

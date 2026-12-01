@@ -46,6 +46,7 @@ training/
     08_auto_label.bat          (teacher-driven auto-labelling)
     09_mine_negatives.bat      (empty-label samples to suppress FPs)
     10_active_learning.bat     (find frames worth labelling next)
+    11_convert_onnx.bat        (turn an ONNX detector into the app's NCNN files)
   src/
   videos/
   requirements.txt
