@@ -58,6 +58,9 @@ constexpr float kSwingMarginBoxFraction = 0.10f;
 constexpr int kSwingCrossings = 3;
 constexpr float kSwingWindowS = 0.7f;
 
+/// A finger step shorter than this (display pixels) says nothing about which way the finger is going.
+constexpr float kTurnMinStepPx = 0.5f;
+
 /// A swing takes the stability factor down by this share, to no less than the minimum; it comes
 /// back at this rate (per second) once the aim has been calm for a while.
 constexpr float kSwingStabilityKeep = 0.6f;
@@ -240,8 +243,14 @@ AimOutput AimController::step(int64_t nowNs, const Tracker& tracker, const Model
         noteFinger();
         return out;
     }
-    const AimOutput out = touching_ ? moveFinger(nowNs, dt, pursuit, planFingerStep(nowNs, response, pursuit, player, dt))
-                                    : putFingerDown(nowNs, pursuit);
+    AimOutput out;
+    if (touching_) {
+        const FingerStep fingerStep = planFingerStep(nowNs, response, pursuit, player, dt);
+        noteFingerDirection(fingerStep);
+        out = moveFinger(nowNs, dt, pursuit, fingerStep);
+    } else {
+        out = putFingerDown(nowNs, pursuit);
+    }
     noteFinger();
     return out;
 }
@@ -748,6 +757,23 @@ void AimController::forgetSwinging() {
     crossingCount_ = 0;
     sideX_ = 0;
     sideY_ = 0;
+    // the first crossing of a watch counts as before: a swing's first crossing comes before the finger turns
+    fingerTurnedX_ = true;
+    fingerTurnedY_ = true;
+}
+
+void AimController::noteFingerDirection(const FingerStep& step) {
+    const auto direction = [](float move) { return move > kTurnMinStepPx ? 1 : (move < -kTurnMinStepPx ? -1 : 0); };
+    const int directionX = direction(step.x);
+    const int directionY = direction(step.y);
+    if (directionX != 0) {
+        fingerTurnedX_ = fingerTurnedX_ || (fingerDirectionX_ != 0 && directionX != fingerDirectionX_);
+        fingerDirectionX_ = directionX;
+    }
+    if (directionY != 0) {
+        fingerTurnedY_ = fingerTurnedY_ || (fingerDirectionY_ != 0 && directionY != fingerDirectionY_);
+        fingerDirectionY_ = directionY;
+    }
 }
 
 void AimController::watchForSwinging(int64_t nowNs, float dt, const Pursuit& pursuit) {
@@ -758,18 +784,27 @@ void AimController::watchForSwinging(int64_t nowNs, float dt, const Pursuit& pur
     }
 
     // The aim swings when the error flips from one side of the target to the other, by a clear
-    // margin each time, again and again. Crossing the target once is just arriving at it.
+    // margin each time, again and again, and the finger turns back each time. Crossing the target once is
+    // just arriving at it. A flip with the finger still going the same way is no swing: on a phone whose
+    // detections come late, each new one moves a running target's place in a jump, while the finger keeps
+    // following it.
     const float margin = std::max(kSwingMarginDeadzones * pursuit.deadzone, kSwingMarginBoxFraction * pursuit.body->height);
     const auto side = [margin](float error) { return error > margin ? 1 : (error < -margin ? -1 : 0); };
     bool crossed = false;
     const int sideX = side(pursuit.errorX);
     const int sideY = side(pursuit.errorY);
     if (sideX != 0) {
-        crossed = crossed || (sideX_ != 0 && sideX != sideX_);
+        if (sideX_ != 0 && sideX != sideX_ && fingerTurnedX_) {
+            crossed = true;
+            fingerTurnedX_ = false;
+        }
         sideX_ = sideX;
     }
     if (sideY != 0) {
-        crossed = crossed || (sideY_ != 0 && sideY != sideY_);
+        if (sideY_ != 0 && sideY != sideY_ && fingerTurnedY_) {
+            crossed = true;
+            fingerTurnedY_ = false;
+        }
         sideY_ = sideY;
     }
 

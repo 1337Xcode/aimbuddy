@@ -446,6 +446,35 @@ TEST(the_stability_factor_calms_a_loop_that_swings) {
     CHECK(std::sqrt(lateSquares / lateSamples) < 12.0);   // it is calm by the end
 }
 
+TEST(a_runner_seen_late_is_not_taken_for_a_swing) {
+    // A phone that detects 15 times a second, each result 70 ms after its frame. Each new result moves a running
+    // target's place in a jump, so the error flips about the target while the finger keeps going the same way.
+    // Taking that for a swing took the strength down by half and left the aim trailing the runner.
+    SimulatedGame::Truth truth;
+    truth.detectionPeriodMs = 66;
+    truth.detectionLatencyMs = 70;
+    truth.noisePx = 3.0f;
+    truth.dropoutRate = 0.10f;
+    truth.cameraPeriodMs = 33;
+    SimulatedGame::Path running = [](float t, float* x, float* y) {
+        *x = 1150.0f + 600.0f * t;
+        *y = 400.0f;
+    };
+    SimulatedGame game(truth, baseSettings(), running);
+    float lowestStability = 1.0f;
+    double behind = 0.0;
+    int samples = 0;
+    game.run(6.0f, [&](float t, float ex, float) {
+        if (t > 2.0f) {
+            lowestStability = std::min(lowestStability, game.controller().stability());
+            behind += ex;
+            ++samples;
+        }
+    });
+    CHECK(lowestStability > 0.9f);
+    CHECK(behind / samples < 25.0);   // trails the runner by less than 25 px on average
+}
+
 TEST(aim_puts_the_finger_down_again_when_the_game_ignores_it) {
     // The game takes no notice of the first touch (it began while the screen was turning, say).
     // Moving that finger for ever would do nothing; the controller sees the scene is not sliding,

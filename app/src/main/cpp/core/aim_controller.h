@@ -244,6 +244,8 @@ private:
 
     // Keeping the aim from swinging.
     void watchForSwinging(int64_t nowNs, float dt, const Pursuit& pursuit);
+    /// Notes which way the finger moves this step, and whether it has turned back since swinging was last counted.
+    void noteFingerDirection(const FingerStep& step);
     void forgetSwinging();
 
     AimSettings settings_;
@@ -311,6 +313,10 @@ private:
     int crossingCount_ = 0;
     int sideX_ = 0;
     int sideY_ = 0;
+    int fingerDirectionX_ = 0;   ///< Which way the finger last moved along each axis: -1, 0 or 1.
+    int fingerDirectionY_ = 0;
+    bool fingerTurnedX_ = false; ///< Whether it has turned back since a crossing was last counted on that axis.
+    bool fingerTurnedY_ = false;
     int swingTrackId_ = -1;
     float stability_ = 1.0f;
     int64_t lastCrossingNs_ = 0;
