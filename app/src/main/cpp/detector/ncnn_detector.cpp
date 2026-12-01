@@ -3,6 +3,7 @@
 #include <ncnn/gpu.h>
 
 #include <chrono>
+#include <cstdio>
 #include <iterator>
 #include <vector>
 
@@ -51,6 +52,26 @@ const float* tensorData(const ncnn::Mat& tensor) {
                             : static_cast<const float*>(tensor.data);
 }
 
+/**
+ * Loads the weights from `binPath` and says whether they are the network's: ncnn reads as many bytes as the network
+ * needs and stops, so the weights of another network that are at least as large load without complaint and give
+ * garbage. The weights written for a network fill their file exactly.
+ */
+bool loadWeightsWhole(ncnn::Net& net, const char* binPath) {
+    FILE* file = std::fopen(binPath, "rb");
+    if (file == nullptr) {
+        return false;
+    }
+    const bool loaded = net.load_model(file) == 0;
+    const long used = std::ftell(file);
+    const bool atEnd = std::fseek(file, 0, SEEK_END) == 0 && std::ftell(file) == used;
+    std::fclose(file);
+    if (loaded && !atEnd) {
+        LOGE("The weights file %s is not the network's: %ld bytes of it were used", binPath, used);
+    }
+    return loaded && atEnd;
+}
+
 }  // namespace
 
 bool NcnnDetector::loadNet(ncnn::Net& net, const char* paramPath, const char* binPath) const {
@@ -58,7 +79,7 @@ bool NcnnDetector::loadNet(ncnn::Net& net, const char* paramPath, const char* bi
         LOGE("There are no model files to read");
         return false;
     }
-    if (net.load_param(paramPath) != 0 || net.load_model(binPath) != 0) {
+    if (net.load_param(paramPath) != 0 || !loadWeightsWhole(net, binPath)) {
         LOGE("Could not read the model files %s and %s", paramPath, binPath);
         net.clear();
         return false;
