@@ -13,6 +13,8 @@ import com.aimbuddy.BuildConfig
 import com.aimbuddy.InstalledModel
 import com.aimbuddy.ModelCatalog
 import com.aimbuddy.ModelCheck
+import com.aimbuddy.ModelImportPlan
+import com.aimbuddy.ModelProfileSpec
 import com.aimbuddy.ModelFiles
 import com.aimbuddy.ModelSource
 import com.aimbuddy.ModelStoreRepository
@@ -53,7 +55,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONException
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.util.concurrent.atomic.AtomicBoolean
@@ -177,8 +181,6 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     private var saveJob: Job? = null
     private val cancelRequested = AtomicBoolean(false)
-    private var pendingParam: Uri? = null
-    private var pendingName = "model"
 
     /** The first read of the settings file. Reading the settings again waits for it, or it could show the defaults. */
     private val settingsLoaded: Job
@@ -527,82 +529,129 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
-     * Takes the first file the player picked to import. A `.tflite` model is one file and is imported at once; a
-     * `.param` file is remembered until the matching `.bin` file arrives. Returns true when the `.bin` is still to be picked.
+     * Imports what the player picked in one go: each `.tflite` file, each `.param` with its `.bin`, and a description
+     * beside a model (ModelImportPlan). Each model that can be read is added and becomes the model in use.
      */
-    fun onModelFilePicked(uri: Uri): Boolean {
-        val fileName = displayName(uri)
-        if (fileName.endsWith(TFLITE_SUFFIX, ignoreCase = true)) {
-            val name = fileName.dropLast(TFLITE_SUFFIX.length).ifBlank { "model" }
-            importModel(name, listOf(uri), listOf("tflite"), R.string.models_import_unreadable_tflite) { files ->
-                ModelFiles.Tflite(files[0].absolutePath)
-            }
-            return false
+    fun importPicked(uris: List<Uri>) {
+        if (uris.isEmpty()) {
+            return
         }
-        pendingParam = uri
-        pendingName = fileName.substringBeforeLast('.', "model")
-        return true
+        work.launch {
+            val names = withContext(Dispatchers.IO) { uris.map(::displayName) }
+            val plan = ModelImportPlan.plan(names)
+            if (plan.leftOver.isNotEmpty()) {
+                Log.w(TAG, "${plan.leftOver.size} picked file(s) make no model")
+                _messages.tryEmit(UiMessage(R.string.models_import_pick_both))
+            }
+            val hadModels = _models.value.installed.isNotEmpty()
+            val imported = plan.models.count { importOne(it, uris) }
+            if (imported > 0 && hadModels) {
+                _messages.tryEmit(UiMessage(R.string.models_next_start))
+            }
+            refreshModels()
+        }
     }
 
-    /** Imports the picked `.param` with this matching `.bin`. */
-    fun onBinPicked(binUri: Uri) {
-        val paramUri = pendingParam ?: return
-        pendingParam = null
-        importModel(pendingName, listOf(paramUri, binUri), listOf("param", "bin"), R.string.models_import_unreadable) { files ->
-            ModelFiles.Ncnn(files[0].absolutePath, files[1].absolutePath)
+    /** Copies one model into a folder of its own, checks that it can be read, and makes it the model in use. */
+    private suspend fun importOne(model: ModelImportPlan.Planned, uris: List<Uri>): Boolean {
+        val installed = withContext(Dispatchers.IO) {
+            val id = catalog.sanitizeModelId("local-${model.name}-${System.currentTimeMillis()}")
+            val dir = File(context.filesDir, "models/$id")
+            runCatching {
+                val files = copyModel(model, uris, dir, id)
+                val description = model.description?.let { readDescription(uris[it.index], it) }
+                // Files the detector cannot read would become the model in use and fail at the next Start.
+                val inputSize = ModelCheck.readInputSize(context, files, description?.inputSize ?: 0)
+                if (inputSize <= 0) {
+                    throw UnreadableModelException()
+                }
+                writeDescription(dir, files, description, inputSize)
+                InstalledModel(
+                    id = id,
+                    title = model.name,
+                    description = "",
+                    source = ModelSource.LOCAL,
+                    files = files,
+                    totalSizeBytes = files.paths.sumOf { File(it).length() },
+                )
+            }.onFailure { dir.deleteRecursively() }
+        }
+        installed.onSuccess {
+            catalog.addOrUpdateModel(it, makeActive = true)
+        }.onFailure {
+            Log.w(TAG, "Import failed: ${it.message}")
+            val unreadable = if (model is ModelImportPlan.Planned.Tflite) {
+                R.string.models_import_unreadable_tflite
+            } else {
+                R.string.models_import_unreadable
+            }
+            _messages.tryEmit(UiMessage(if (it is UnreadableModelException) unreadable else R.string.models_import_failed))
+        }
+        return installed.isSuccess
+    }
+
+    /** Copies a model's files into [dir] as `<id>.<extension>` and says where they are. */
+    private fun copyModel(model: ModelImportPlan.Planned, uris: List<Uri>, dir: File, id: String): ModelFiles {
+        fun copied(picked: ModelImportPlan.Picked, extension: String): File {
+            val to = File(dir, "$id.$extension")
+            check(copy(uris[picked.index], to)) { "The files could not be copied" }
+            return to
+        }
+        return when (model) {
+            is ModelImportPlan.Planned.Tflite -> ModelFiles.Tflite(copied(model.model, "tflite").absolutePath)
+            is ModelImportPlan.Planned.Ncnn ->
+                ModelFiles.Ncnn(copied(model.param, "param").absolutePath, copied(model.bin, "bin").absolutePath)
+        }
+    }
+
+    /** What a picked description says: an AimBuddy model.json as it is, and the picture size it or a metadata.yaml gives. */
+    private class PickedDescription(val json: JSONObject?, val inputSize: Int)
+
+    private fun readDescription(uri: Uri, picked: ModelImportPlan.Picked): PickedDescription? {
+        val text = readSmallText(uri) ?: run {
+            Log.w(TAG, "The picked description could not be read, or is too large to be one")
+            return null
+        }
+        if (picked.extension != "json") {
+            return PickedDescription(null, ModelImportPlan.sizeFromUltralyticsMetadata(text))
+        }
+        return try {
+            PickedDescription(JSONObject(text), ModelProfileSpec.parse(text).inputSize)
+        } catch (e: JSONException) {
+            Log.w(TAG, "The picked model.json is not valid JSON: ${e.message}")
+            null
         }
     }
 
     /**
-     * Copies the picked files into a folder of the model's own, as `<id>.<extension>` in the order given, and makes
-     * them the model in use if the detector can load them; [unreadable] is the message when it cannot.
+     * Saves the model's description beside it as model.json, which the detector reads at every Start: a picked
+     * model.json as it came, and for an NCNN model, which does not say its own size, the size it was read at.
      */
-    private fun importModel(
-        name: String,
-        sources: List<Uri>,
-        extensions: List<String>,
-        @StringRes unreadable: Int,
-        describe: (List<File>) -> ModelFiles,
-    ) {
-        work.launch {
-            val installed = withContext(Dispatchers.IO) {
-                val id = catalog.sanitizeModelId("local-$name-${System.currentTimeMillis()}")
-                val dir = File(context.filesDir, "models/$id")
-                val copies = extensions.map { File(dir, "$id.$it") }
-                val files = describe(copies)
-                runCatching {
-                    check(sources.zip(copies).all { (from, to) -> copy(from, to) }) { "The files could not be copied" }
-                    // Files the detector cannot read would become the model in use and fail at the next Start.
-                    val inputSize = ModelCheck.readInputSize(context, files, declaredSize = 0)
-                    if (inputSize <= 0) {
-                        throw UnreadableModelException()
-                    }
-                    // An NCNN model does not say its size: the one found is written down, so a Start never guesses.
-                    if (files is ModelFiles.Ncnn) {
-                        File(dir, MODEL_DESCRIPTION_FILE).writeText(JSONObject().put("inputSize", inputSize).toString())
-                    }
-                    InstalledModel(
-                        id = id,
-                        title = name,
-                        description = "",
-                        source = ModelSource.LOCAL,
-                        files = files,
-                        totalSizeBytes = copies.sumOf { it.length() },
-                    )
-                }.onFailure { dir.deleteRecursively() }
-            }
-            val isFirstModel = _models.value.installed.isEmpty()
-            installed.onSuccess {
-                catalog.addOrUpdateModel(it, makeActive = true)
-                if (!isFirstModel) {
-                    _messages.tryEmit(UiMessage(R.string.models_next_start))
-                }
-            }.onFailure {
-                Log.w(TAG, "Import failed: ${it.message}")
-                _messages.tryEmit(UiMessage(if (it is UnreadableModelException) unreadable else R.string.models_import_failed))
-            }
-            refreshModels()
+    private fun writeDescription(dir: File, files: ModelFiles, picked: PickedDescription?, inputSize: Int) {
+        val json = picked?.json ?: JSONObject()
+        if (files is ModelFiles.Ncnn) {
+            json.put("inputSize", inputSize)
         }
+        if (json.length() > 0) {
+            File(dir, MODEL_DESCRIPTION_FILE).writeText(json.toString())
+        }
+    }
+
+    /** The text of a picked file no larger than a description can be, or null when it is larger or cannot be read. */
+    private fun readSmallText(uri: Uri): String? {
+        val bytes = context.contentResolver.openInputStream(uri)?.use { input ->
+            val out = ByteArrayOutputStream()
+            val buffer = ByteArray(8192)
+            while (out.size() <= MAX_DESCRIPTION_BYTES) {
+                val read = input.read(buffer)
+                if (read < 0) {
+                    break
+                }
+                out.write(buffer, 0, read)
+            }
+            out.takeIf { it.size() <= MAX_DESCRIPTION_BYTES }?.toByteArray()
+        }
+        return bytes?.toString(Charsets.UTF_8)
     }
 
     private fun copy(from: Uri, to: File): Boolean {
@@ -666,7 +715,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         const val SETTINGS_FILE = "settings.cfg"
         const val SAVE_DELAY_MS = 400L
         const val PROGRESS_INTERVAL_MS = 250L
-        const val TFLITE_SUFFIX = ".tflite"
         const val MODEL_DESCRIPTION_FILE = "model.json"
+        const val MAX_DESCRIPTION_BYTES = 256 * 1024
     }
 }

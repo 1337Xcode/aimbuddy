@@ -143,17 +143,9 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-    // Importing a model: a .tflite file on its own, or the .param file and then the matching .bin file.
-    private val importModelLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null && viewModel.onModelFilePicked(uri)) {
-            viewModel.post(UiMessage(R.string.models_import_hint))
-            importBinLauncher.launch(arrayOf("application/octet-stream", "*/*"))
-        }
-    }
-    private val importBinLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
-            viewModel.onBinPicked(uri)
-        }
+    // Importing models: one pick of several files, a .tflite file or a .param with its .bin, with or without a description.
+    private val importModelLauncher = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        viewModel.importPicked(uris)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
