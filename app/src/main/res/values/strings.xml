@@ -48,7 +48,7 @@
     <string name="touch_fail_no_route">No route was available. Shizuku has to be running and allow AimBuddy, or root has to be granted. Then test again.</string>
     <string name="touch_fail_no_shizuku">Shizuku is not available. It has to be running and allow AimBuddy. Then test again.</string>
     <string name="touch_fail_no_root">Root was not granted. Allow AimBuddy in your root manager, then test again.</string>
-    <string name="touch_fail_no_touchscreen">No touchscreen was found.</string>
+    <string name="touch_fail_no_touchscreen">No touchscreen that the extra finger can use was found. Phones run in a PC emulator or as a cloud phone often have none. The lines below name each input device and why it does not fit.</string>
     <string name="touch_fail_denied">This phone does not let the touch helper use the touchscreen.</string>
     <string name="touch_fail_busy">Another program is holding the touchscreen.</string>
     <string name="touch_fail_unreachable">The touch helper could not be started.</string>

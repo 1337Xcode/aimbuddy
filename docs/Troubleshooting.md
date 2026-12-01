@@ -45,6 +45,7 @@ Root is shown as Not asked yet until you press Start or Test, because the only w
 | Works through Shizuku, or through root. | The helper started and took the touchscreen over. |
 | No route was available. | Neither route could start the helper: Shizuku has to be running and allow AimBuddy, or root has to be granted. If you chose one route, the message names it (Shizuku is not available, or Root was not granted). |
 | This phone does not let the touch helper use the touchscreen, or Another program is holding the touchscreen, or The touch helper could not be started. | The same causes as the table below. Under the message the test shows what the helper printed. |
+| No touchscreen that the extra finger can use was found. | No input device numbers its contacts the way phone touchscreens do. That is common in PC emulators and cloud phones, where the extra finger cannot work. Under the message, each input device is named with the reason it does not fit; send those lines with a bug report if your phone has a real touchscreen. |
 
 | What the Home screen says | Cause and fix |
 |---------------------------|---------------|

@@ -48,7 +48,7 @@
     <string name="touch_fail_no_route">Ни один способ недоступен. Shizuku должен работать и разрешить AimBuddy, либо нужно выдать root. Затем повторите проверку.</string>
     <string name="touch_fail_no_shizuku">Shizuku недоступен. Он должен работать и разрешить AimBuddy. Затем повторите проверку.</string>
     <string name="touch_fail_no_root">Root не выдан. Разрешите AimBuddy в менеджере root, затем повторите проверку.</string>
-    <string name="touch_fail_no_touchscreen">Сенсорный экран не найден.</string>
+    <string name="touch_fail_no_touchscreen">Не найден сенсорный экран, которым может пользоваться дополнительный палец. Его часто нет у телефонов в эмуляторе на ПК или в облаке. Строки ниже называют каждое устройство ввода и почему оно не подходит.</string>
     <string name="touch_fail_denied">Этот телефон не даёт помощнику касаний использовать сенсорный экран.</string>
     <string name="touch_fail_busy">Сенсорный экран занят другой программой.</string>
     <string name="touch_fail_unreachable">Помощник касаний не запустился.</string>
