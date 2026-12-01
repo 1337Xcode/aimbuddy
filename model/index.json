@@ -44,6 +44,28 @@
         "size": 254,
         "sha256": "431fc039ddad148f9042284de64cd7198b27054918e1074ce60467571551b0ed"
       }
+    },
+    {
+      "id": "aimbuddy-third-person",
+      "title": "AimBuddy Third Person",
+      "description": "Finds players in third-person shooters on Android, and leaves out your own character.",
+      "author": "AimBuddy",
+      "version": 1,
+      "param": {
+        "path": "aimbuddy-third-person/model.param",
+        "size": 26381,
+        "sha256": "fcd5aa28c45e87c19f7187abfa44670c775432c6df52b3adc74d7f1e31190b08"
+      },
+      "bin": {
+        "path": "aimbuddy-third-person/model.bin",
+        "size": 9577420,
+        "sha256": "e83111496f981240c1224de63c6aed6168f9a574c34f0379ad15c34738ad4cc5"
+      },
+      "profile": {
+        "path": "aimbuddy-third-person/model.json",
+        "size": 244,
+        "sha256": "d5828ea29309ba31a9c77640ae80043db282bf52bc5b4e265c45de1a7406d62e"
+      }
     }
   ]
 }

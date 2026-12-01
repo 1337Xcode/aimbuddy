@@ -1,0 +1,8 @@
+{
+  "title": "AimBuddy Third Person",
+  "description": "Finds players in third-person shooters on Android, and leaves out your own character.",
+  "author": "AimBuddy",
+  "version": 1,
+  "roles": ["body", "head", "ignore"],
+  "inputSize": 256
+}
