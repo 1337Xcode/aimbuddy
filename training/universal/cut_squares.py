@@ -56,6 +56,11 @@ BLUR_SHARE = 0.15               # share of training squares with motion blur
 COVER_SHARE = 0.15              # share of training squares with a player partly covered
 FACE_MAX_ASPECT = 1.3           # a labelled person no taller than this many widths...
 FACE_MIN_HEAD = 0.35            # ...whose head is over this share of its height is a face on a broadcast panel
+# A third-person player under this share of the frame tall that the COCO model gives less than this is unsure. That
+# is how the HUD's buttons and badges, which the other teachers take for players, look; in a judged sample of such boxes
+# about a third were HUD figures and a fifth were players, so they are painted grey rather than taught either way.
+SMALL_UNSEEN_HEIGHT = 0.13
+SMALL_UNSEEN_COCO = 0.2
 # body labels of first-person videos judged by eye: {video: {frame: [[x0, y0, x1, y1, verdict], ...]}}
 VIEWMODEL_VERDICTS = json.loads((pathlib.Path(__file__).parent / "viewmodel_verdicts.json").read_text(encoding="utf-8"))
 
@@ -282,7 +287,8 @@ def label_video(record, path):
               if (index, k) not in own and (person.is_player() or person.is_unsure())]
     fixed = {key for key, decided in zip(others, fixed_on_screen([(i, people[i][0][k].box) for i, k in others],
                                                                   len(people)), strict=True) if decided}
-    labels = {index: frame_labels(index, found, flat, own, set(placed), fixed, usual, cached[index], first_person)
+    labels = {index: frame_labels(index, found, flat, own, set(placed), fixed, usual, cached[index], first_person,
+                                  frame_height=height)
               for index, (found, flat) in people.items()}
     if first_person:
         apply_viewmodel_verdicts(labels, VIEWMODEL_VERDICTS.get(record["video"], {}), cached)
@@ -306,7 +312,7 @@ def apply_viewmodel_verdicts(labels, verdicts, cached):
         here.heads = heads_in(cached[int(frame)], here.bodies)
 
 
-def frame_labels(index, found, flat, own, placed, fixed, usual, boxes, first_person=False):
+def frame_labels(index, found, flat, own, placed, fixed, usual, boxes, first_person=False, frame_height=None):
     """Sorts the people of one frame into the own character, players, and what nobody can vouch for (grey). A first
     person game has no own character, so what the trained models call one there is judged like anyone else."""
     labels = Labels()
@@ -323,12 +329,20 @@ def frame_labels(index, found, flat, own, placed, fixed, usual, boxes, first_per
             labels.grey.append(person.box)
         elif person.own_votes >= 2 and (index, k) not in placed and not first_person:
             labels.grey.append(person.box)
-        elif person.is_unsure():
+        elif person.is_unsure() or (not first_person and is_small_and_unseen(person, frame_height)):
             labels.grey.append(person.box)
         elif person.is_player():
             labels.bodies.append(person.box)
     labels.heads = heads_in(boxes, labels.bodies)
     return labels
+
+
+def is_small_and_unseen(person, frame_height):
+    """True for a third-person player small on the screen that the COCO model does not see: often a HUD figure."""
+    if frame_height is None or person.game_judged:
+        return False
+    return (person.box[3] - person.box[1] < SMALL_UNSEEN_HEIGHT * frame_height
+            and person.score("coco") < SMALL_UNSEEN_COCO)
 
 
 def centre_inside(box, area):

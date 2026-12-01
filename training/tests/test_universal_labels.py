@@ -195,6 +195,16 @@ class FrameLabelsTest(unittest.TestCase):
         self.assertEqual(third.grey, [self.beside.box])
         self.assertEqual(first.bodies, [self.beside.box])
 
+    def test_a_small_third_person_figure_the_coco_model_does_not_see_is_unsure(self):
+        icon = fusion.Person(box=[100, 600, 130, 650], scores={"gen2": 0.8, "sunft": 0.7})
+        far = fusion.Person(box=[100, 600, 130, 650], scores={"gen2": 0.8, "sunft": 0.7, "coco": 0.5})
+        third = cut_squares.frame_labels(5, [icon, far], [False] * 2, set(), set(), set(), None, {}, frame_height=720)
+        first = cut_squares.frame_labels(5, [icon], [False], set(), set(), set(), None, {}, first_person=True,
+                                         frame_height=720)
+        self.assertEqual(third.grey, [icon.box])
+        self.assertEqual(third.bodies, [far.box])
+        self.assertEqual(first.bodies, [icon.box])
+
     def test_the_camera_data_files_list_each_square_once_by_its_game(self):
         with tempfile.TemporaryDirectory() as folder:
             out = Path(folder)
