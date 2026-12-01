@@ -12,6 +12,7 @@ import androidx.lifecycle.viewModelScope
 import com.aimbuddy.BuildConfig
 import com.aimbuddy.InstalledModel
 import com.aimbuddy.ModelCatalog
+import com.aimbuddy.ModelCheck
 import com.aimbuddy.ModelFiles
 import com.aimbuddy.ModelSource
 import com.aimbuddy.ModelStoreRepository
@@ -52,6 +53,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
 import java.util.concurrent.atomic.AtomicBoolean
@@ -571,8 +573,13 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 runCatching {
                     check(sources.zip(copies).all { (from, to) -> copy(from, to) }) { "The files could not be copied" }
                     // Files the detector cannot read would become the model in use and fail at the next Start.
-                    if (!NativeBridge.canReadModel(files)) {
+                    val inputSize = ModelCheck.readInputSize(context, files, declaredSize = 0)
+                    if (inputSize <= 0) {
                         throw UnreadableModelException()
+                    }
+                    // An NCNN model does not say its size: the one found is written down, so a Start never guesses.
+                    if (files is ModelFiles.Ncnn) {
+                        File(dir, MODEL_DESCRIPTION_FILE).writeText(JSONObject().put("inputSize", inputSize).toString())
                     }
                     InstalledModel(
                         id = id,
@@ -660,5 +667,6 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         const val SAVE_DELAY_MS = 400L
         const val PROGRESS_INTERVAL_MS = 250L
         const val TFLITE_SUFFIX = ".tflite"
+        const val MODEL_DESCRIPTION_FILE = "model.json"
     }
 }

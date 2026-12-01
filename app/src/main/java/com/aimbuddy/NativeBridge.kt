@@ -78,11 +78,12 @@ object NativeBridge {
         loadModelFiles(files.formatCode, files.modelPath, files.weightsPath, spec.roles, spec.endToEnd, spec.inputSize)
 
     /**
-     * Whether a model's files can be used as a detection model: it is loaded and run once on a blank picture.
-     * Slow enough (a moment on a phone) to be called off the main thread. For a model the player imports, so that one
-     * the detector cannot read is refused then and not at the next Start.
+     * The picture size a model reads, after loading it and running it once on a blank picture at [inputSize] (0 for a
+     * TFLite model, which says its own); 0 when the model cannot be used. A model can crash the process doing this,
+     * so call it only in the model check's own process (ModelCheckService), and off the main thread.
      */
-    fun canReadModel(files: ModelFiles): Boolean = canReadModelFiles(files.formatCode, files.modelPath, files.weightsPath)
+    fun readModelInputSize(files: ModelFiles, inputSize: Int): Int =
+        readModelInputSize(files.formatCode, files.modelPath, files.weightsPath, inputSize)
 
     /** `roles` is a comma separated list such as "body,head" saying what each class of the model means. */
     @JvmStatic
@@ -96,7 +97,7 @@ object NativeBridge {
     ): Boolean
 
     @JvmStatic
-    private external fun canReadModelFiles(format: Int, modelPath: String, weightsPath: String?): Boolean
+    private external fun readModelInputSize(format: Int, modelPath: String, weightsPath: String?, inputSize: Int): Int
 
     /** True when the player has chosen to find targets by a colour, which needs no model. */
     @JvmStatic

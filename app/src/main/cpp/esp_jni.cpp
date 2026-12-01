@@ -375,19 +375,27 @@ Java_com_aimbuddy_NativeBridge_loadModelFiles(JNIEnv* env, jclass /* clazz */, j
 }
 
 /**
- * @brief Whether a model's files can be used as a detection model: loaded, and run once on a blank picture.
+ * @brief The picture size a model reads when it can be used as a detection model: loaded, and run once on a blank
+ * picture; 0 when it cannot be used.
  *
+ * An NCNN model is run at `inputSize` only: ncnn does not check that a network made for one size is given that size,
+ * and one with fixed shapes given another reads past its buffers. A TFLite model says its own size; give 0.
  * It uses a detector of its own, so it can run while the assist does; the one that finds targets is not touched.
  */
-JNIEXPORT jboolean JNICALL Java_com_aimbuddy_NativeBridge_canReadModelFiles(JNIEnv* env, jclass /* clazz */, jint format,
-                                                                              jstring modelPath, jstring weightsPath) {
+JNIEXPORT jint JNICALL Java_com_aimbuddy_NativeBridge_readModelInputSize(JNIEnv* env, jclass /* clazz */, jint format,
+                                                                          jstring modelPath, jstring weightsPath,
+                                                                          jint inputSize) {
     aimbuddy::ModelFiles files;
     if (!toModelFiles(env, format, modelPath, weightsPath, &files)) {
-        return JNI_FALSE;
+        return 0;
     }
+    aimbuddy::ModelProfile profile;
+    profile.inputSize = inputSize;
     const std::unique_ptr<aimbuddy::Detector> probe = aimbuddy::makeDetector(files.format);
-    const bool readable = probe != nullptr && probe->load(files, aimbuddy::ModelProfile());
-    return readable ? JNI_TRUE : JNI_FALSE;
+    if (probe == nullptr || !probe->load(files, profile)) {
+        return 0;
+    }
+    return probe->inputSize();
 }
 
 /** @brief Whether the player has chosen to find targets by a colour, which needs no model. */

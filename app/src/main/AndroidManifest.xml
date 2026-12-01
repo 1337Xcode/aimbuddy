@@ -78,6 +78,12 @@
             android:exported="false"
             android:foregroundServiceType="mediaProjection" />
 
+        <!-- Tries a model the player imports, in a process of its own: a model that crashes the native code ends only that process. -->
+        <service
+            android:name=".ModelCheckService"
+            android:exported="false"
+            android:process=":modelcheck" />
+
         <!-- Hears back from the system's installer about an update of the app. -->
         <receiver
             android:name=".update.InstallResultReceiver"
