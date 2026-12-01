@@ -301,7 +301,7 @@ The export writes its files to `training/outputs/export/` and leaves the app alo
 
 ### Using the model
 
-- **On your own phone.** Copy `model.param` and `model.bin` to the phone and pick them in the app under Models, Import.
+- **On your own phone.** Copy `model.param`, `model.bin` and `model.json` to the phone and pick them together in the app under Models, Import (hold one file to pick more). `model.json` tells the app the model's picture size; without it the app tries the usual sizes until one works.
 - **For everyone.** Put the three files in a folder `model/<id>/`, fill in the title, description and author in `model.json`, raise its `version` whenever the files change, run `python model/index.py` and open a pull request. [model/README.md](../model/README.md) has the details. The weights must be yours to share under a license the project can redistribute.
 
 ## TFLite Export
@@ -490,7 +490,7 @@ Download the other three PC sets the same way. `label_frames.py` reads `<videos>
 |---------|----------|
 | CUDA not detected by torch | Install CUDA 12.1, reinstall torch with CUDA wheel |
 | Dataset validation fails | Fix label format, check normalized coordinates |
-| Export succeeds but app does not detect | Import the files under Models, Import. If Start says the detection model could not be loaded, the two files are not from the same export |
+| Export succeeds but app does not detect | Import the files under Models, Import. If the app says it cannot read the pair of files, the two files are not from the same export |
 | Base model download fails during setup | Manually place `yolo26n.pt` in `training/` root, rerun setup |
 | Training is very slow | Use NVIDIA GPU, or reduce dataset size for faster iterations |
 | Out of memory during training | Reduce batch size in `config.ini`, or use adaptive mode |
