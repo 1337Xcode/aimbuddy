@@ -65,6 +65,7 @@ Other things you may notice:
 - **Boxes on things that are not enemies.** Raise the detection confidence. If it keeps happening in your game, train a model on it, see [Training](Training.md).
 - **Colour detection finds nothing.** The choice is taken when you press Start, so press Start again after choosing Colour. Then open the in-game menu, press Learn colour and tap the outline itself, not the player's body. A dull or grey spot cannot be learned, and the bar says so. If the outline's shade changes with the light, raise the colour tolerance; if the players are far away, lower the smallest target.
 - **Colour detection boxes things that are not enemies.** The same colour is in the scenery or on the game's buttons. Learn a colour the game uses for nothing but enemies, lower the colour tolerance, or raise the smallest target.
+- **AimBuddy closes about ten seconds after Start, with a model but not with colour detection.** That is when it tries the model on the GPU, and the phone's graphics driver crashed. Start again: AimBuddy notices the crash and runs the model on the CPU from then on. The GPU is tried again after the next update of AimBuddy.
 - **Boxes arrive late or only a few times a second.** See [Performance](Performance.md), which also explains the numbers of the performance readout. When the phone reports that it is hot, AimBuddy runs fewer detections a second on purpose, and goes back to full speed once the phone has cooled down.
 
 ## Aim
