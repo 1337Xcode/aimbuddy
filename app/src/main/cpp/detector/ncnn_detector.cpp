@@ -154,7 +154,7 @@ bool NcnnDetector::useBackend(Backend backend) {
     return true;
 }
 
-void NcnnDetector::chooseBackend(const std::function<bool()>& shouldStop) {
+void NcnnDetector::chooseBackend(const std::function<bool()>& shouldStop, bool mayUseGpu) {
     if (!loaded_) {
         return;
     }
@@ -167,7 +167,7 @@ void NcnnDetector::chooseBackend(const std::function<bool()>& shouldStop) {
         return;
     }
     float gpuMs = -1.0f;
-    if (ncnn::get_gpu_count() > 0 && ncnn::get_gpu_info().type() != kGpuTypeCpu && !gpuLoaded_) {
+    if (mayUseGpu && ncnn::get_gpu_count() > 0 && ncnn::get_gpu_info().type() != kGpuTypeCpu && !gpuLoaded_) {
         applyCommonOptions(gpuNet_.opt);
         gpuNet_.opt.use_vulkan_compute = true;
         gpuNet_.set_vulkan_device(ncnn::get_default_gpu_index());

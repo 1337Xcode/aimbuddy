@@ -2,8 +2,10 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cerrno>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 
 #include "../utils/logger.h"
 
@@ -52,6 +54,27 @@ constexpr size_t kSyntheticBacklog = 16;
 /// Rows reserved for a motion trace: a couple of minutes of frames.
 constexpr size_t kMotionTraceReserve = 8000;
 #endif
+
+/// Detections the GPU must have made before it counts as working on this phone and the mark of its trial goes.
+constexpr int kGpuProvenDetections = 300;
+
+/// Leaves the mark that the model is being tried on the GPU (see DetectionPipeline::setGpuTrial).
+void writeGpuTrialMark(const std::string& path) {
+    FILE* file = std::fopen(path.c_str(), "w");
+    if (file == nullptr) {
+        LOGW("Could not leave the mark of the GPU trial at %s: %s", path.c_str(), std::strerror(errno));
+        return;
+    }
+    std::fputs("trying the GPU\n", file);
+    std::fclose(file);
+}
+
+/// Takes the mark away: the GPU proved itself, was not chosen, or the run ended without a crash.
+void removeGpuTrialMark(const std::string& path) {
+    if (std::remove(path.c_str()) != 0 && errno != ENOENT) {
+        LOGW("Could not remove the mark of the GPU trial at %s: %s", path.c_str(), std::strerror(errno));
+    }
+}
 
 int64_t steadyNowNs() {
     return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch())
@@ -475,11 +498,26 @@ void DetectionPipeline::run() {
     // Pins this thread to the fast cores and times the CPU against the GPU. It runs here, not at
     // load time, because the thread that does it is the one that gets pinned. A stop does not have
     // to wait for the timing to end: it takes seconds on a slow phone.
+    // While the model is tried on the GPU and has not yet run on it for a while, a mark stays on disk: a
+    // graphics driver that crashes takes the app with it, and the mark tells the next start.
+    bool trialMarked = false;
+    int gpuDetections = 0;
     if (detectsByColour()) {
         backend_.store("Colour", std::memory_order_relaxed);
     } else {
-        detector_->chooseBackend([this] { return !running_.load(std::memory_order_acquire); });
+        if (!mayTryGpu_) {
+            LOGW("The GPU is not tried: AimBuddy crashed while trying it before");
+        }
+        trialMarked = mayTryGpu_ && !gpuTrialMark_.empty();
+        if (trialMarked) {
+            writeGpuTrialMark(gpuTrialMark_);
+        }
+        detector_->chooseBackend([this] { return !running_.load(std::memory_order_acquire); }, mayTryGpu_);
         backend_.store(detector_->backendName(), std::memory_order_relaxed);
+        if (trialMarked && !detector_->usesGpu()) {
+            removeGpuTrialMark(gpuTrialMark_);
+            trialMarked = false;
+        }
     }
 
     DetectionBatch batch;
@@ -516,6 +554,10 @@ void DetectionPipeline::run() {
         if (!detected) {
             continue;
         }
+        if (trialMarked && ++gpuDetections >= kGpuProvenDetections) {
+            removeGpuTrialMark(gpuTrialMark_);
+            trialMarked = false;
+        }
 
         const int64_t arrivedNs = steadyNowNs();
         tracker_.update(batch.detections, batch.count, batch.captureNs, &batch.scanned, arrivedNs);
@@ -523,6 +565,9 @@ void DetectionPipeline::run() {
             observer_(batch);
         }
         recordStats(batch, arrivedNs);
+    }
+    if (trialMarked) {
+        removeGpuTrialMark(gpuTrialMark_);   // the run ended without a crash
     }
     LOGI("Detection pipeline stopped");
 }

@@ -197,7 +197,8 @@ class AssistService : Service(), NativeBridge.StreamerModeListener, NativeBridge
         NativeBridge.configureDisplay(shape.width, shape.height, captureWidth, captureHeight, shape.rotation, shape.panelWidth, shape.panelHeight)
         shown = shape
 
-        if (!NativeBridge.start()) {
+        val mayTryGpu = GpuTrial.mayTryGpu(filesDir, BuildConfig.VERSION_CODE, GpuTrial.recentCrashTimesMs(this))
+        if (!NativeBridge.start(GpuTrial.markFile(filesDir).path, mayTryGpu)) {
             throw IllegalStateException("The detector would not start")
         }
         thermalGovernor = ThermalGovernor(this).also { it.start() }

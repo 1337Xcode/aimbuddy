@@ -371,7 +371,7 @@ void TfliteDetector::rebuildCpuOnFastCores() {
     active_ = &cpu_;
 }
 
-void TfliteDetector::chooseBackend(const std::function<bool()>& shouldStop) {
+void TfliteDetector::chooseBackend(const std::function<bool()>& shouldStop, bool mayUseGpu) {
     if (!loaded_) {
         return;
     }
@@ -388,7 +388,7 @@ void TfliteDetector::chooseBackend(const std::function<bool()>& shouldStop) {
         return;
     }
     // Making the GPU interpreter compiles its programs, which takes seconds on some phones; a stop waits for it.
-    if (gpu_.interpreter == nullptr && (!build(gpu_, true) || !hasTheReadTensors(gpu_))) {
+    if (mayUseGpu && gpu_.interpreter == nullptr && (!build(gpu_, true) || !hasTheReadTensors(gpu_))) {
         release(gpu_);
     }
     float gpuMs = -1.0f;

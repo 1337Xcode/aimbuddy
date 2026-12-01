@@ -26,9 +26,10 @@ public:
     ~TfliteDetector() override { unload(); }
 
     bool load(const ModelFiles& files, const ModelProfile& profile) override;
-    void chooseBackend(const std::function<bool()>& shouldStop) override;
+    void chooseBackend(const std::function<bool()>& shouldStop, bool mayUseGpu) override;
     bool detect(const RoiFrame& frame, DetectionBatch& batch) override;
-    const char* backendName() const override { return active_ == &gpu_ ? "GPU (LiteRT)" : "CPU (LiteRT)"; }
+    const char* backendName() const override { return usesGpu() ? "GPU (LiteRT)" : "CPU (LiteRT)"; }
+    bool usesGpu() const override { return active_ == &gpu_; }
 
 private:
     /// One interpreter of the model: on the CPU with the XNNPACK delegate, or with the GPU delegate. It owns its delegate.

@@ -102,6 +102,16 @@ public:
     /// Sets where a learned colour is reported. Must be called while stopped.
     void setColourSink(ColourSink sink) { colourSink_ = std::move(sink); }
 
+    /**
+     * Says whether the model may be tried on the GPU, and where to leave a mark while it is. A graphics
+     * driver that crashes takes the app down with it; the mark left behind tells the next start that it
+     * happened (GpuTrial.kt). An empty path leaves no mark. Must be called while stopped.
+     */
+    void setGpuTrial(std::string markPath, bool mayTryGpu) {
+        gpuTrialMark_ = std::move(markPath);
+        mayTryGpu_ = mayTryGpu;
+    }
+
     /// Starts the pipeline thread. Does nothing if it is running or there is nothing to detect with.
     void start();
 
@@ -180,6 +190,8 @@ private:
     std::atomic<float> pickY_{0.0f};
     std::atomic<int> learningResult_{static_cast<int>(ColourLearning::kNone)};
     ColourSink colourSink_;
+    std::string gpuTrialMark_;            ///< Where the mark of a GPU trial goes; empty for none. Changed only while stopped.
+    bool mayTryGpu_ = true;
     Tracker tracker_;
     BatchObserver observer_;
     CameraMotion* cameraMotion_ = nullptr;

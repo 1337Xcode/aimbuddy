@@ -25,9 +25,10 @@ public:
     ~NcnnDetector() override { unload(); }
 
     bool load(const ModelFiles& files, const ModelProfile& profile) override;
-    void chooseBackend(const std::function<bool()>& shouldStop) override;
+    void chooseBackend(const std::function<bool()>& shouldStop, bool mayUseGpu) override;
     bool detect(const RoiFrame& frame, DetectionBatch& batch) override;
-    const char* backendName() const override { return backend_ == Backend::kVulkan ? "GPU (Vulkan)" : "CPU"; }
+    const char* backendName() const override { return usesGpu() ? "GPU (Vulkan)" : "CPU"; }
+    bool usesGpu() const override { return backend_ == Backend::kVulkan; }
 
 private:
     enum class Backend { kCpu, kVulkan };

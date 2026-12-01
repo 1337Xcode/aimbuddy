@@ -429,7 +429,8 @@ Java_com_aimbuddy_NativeBridge_configureDisplay(JNIEnv* /* env */, jclass /* cla
 }
 
 /** @brief Starts detection and, if the assist is switched on, the aim loop. */
-JNIEXPORT jboolean JNICALL Java_com_aimbuddy_NativeBridge_start(JNIEnv* /* env */, jclass /* clazz */) {
+JNIEXPORT jboolean JNICALL Java_com_aimbuddy_NativeBridge_start(JNIEnv* env, jclass /* clazz */, jstring gpuTrialMark,
+                                                                jboolean mayTryGpu) {
     // The choice of what finds the targets is taken here: a colour needs no model, the model needs to be loaded.
     Settings settings = g_settingsStore.get();
     g_pipeline.setColourDetection(settings.detector == 1);
@@ -441,6 +442,7 @@ JNIEXPORT jboolean JNICALL Java_com_aimbuddy_NativeBridge_start(JNIEnv* /* env *
     g_settingsStore.update([](Settings& current) { current.assistEnabled = false; });
     g_cameraMotion.clear();
     g_pipeline.setColourSink(keepLearnedColour);
+    g_pipeline.setGpuTrial(toStdString(env, gpuTrialMark), mayTryGpu == JNI_TRUE);
     g_pipeline.start();
     g_aimLoop.setConfigSource(makeAimLoopConfig);
     g_aimLoop.setLearnedSink(keepLearnedCamera);

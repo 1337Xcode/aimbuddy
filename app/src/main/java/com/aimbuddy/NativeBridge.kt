@@ -117,8 +117,12 @@ object NativeBridge {
         panelHeight: Int,
     )
 
+    /**
+     * Starts detection and the aim loop. `gpuTrialMark` is where native code leaves a mark while it tries the
+     * model on the GPU, and `mayTryGpu` false keeps the GPU out of it (see GpuTrial).
+     */
     @JvmStatic
-    external fun start(): Boolean
+    external fun start(gpuTrialMark: String, mayTryGpu: Boolean): Boolean
 
     /** Stops the aim loop first (the assist's finger comes off, the touchscreen goes back), then detection. */
     @JvmStatic

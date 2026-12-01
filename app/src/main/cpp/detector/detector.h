@@ -59,8 +59,9 @@ public:
      * The timing takes seconds on a slow phone, and whoever stops the assist waits for it, so
      * `shouldStop` is asked between its steps: once it says true the timing ends and the CPU stays
      * the backend. A step already under way (loading the network onto the GPU) is not cut short.
+     * With `mayUseGpu` false the GPU is not touched at all and the CPU is the backend.
      */
-    virtual void chooseBackend(const std::function<bool()>& shouldStop) = 0;
+    virtual void chooseBackend(const std::function<bool()>& shouldStop, bool mayUseGpu) = 0;
 
     /**
      * Detects targets in one captured region. Fills `batch` with boxes in screen pixels, strongest
@@ -70,6 +71,9 @@ public:
 
     /// What runs the network, for the readout. It starts with "GPU" when a graphics processor does.
     virtual const char* backendName() const = 0;
+
+    /// True when the network runs on a graphics processor.
+    virtual bool usesGpu() const = 0;
 
     bool isLoaded() const { return loaded_; }
 
