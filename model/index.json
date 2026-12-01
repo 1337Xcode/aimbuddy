@@ -2,6 +2,28 @@
   "schema": 1,
   "models": [
     {
+      "id": "aimbuddy-first-person",
+      "title": "AimBuddy First Person",
+      "description": "Finds players in first-person shooters on Android and PC, such as Standoff 2 and CS:GO.",
+      "author": "AimBuddy",
+      "version": 1,
+      "param": {
+        "path": "aimbuddy-first-person/model.param",
+        "size": 26381,
+        "sha256": "fcd5aa28c45e87c19f7187abfa44670c775432c6df52b3adc74d7f1e31190b08"
+      },
+      "bin": {
+        "path": "aimbuddy-first-person/model.bin",
+        "size": 9577420,
+        "sha256": "1fea18d711f30bfc7bf95a7c472df7c9834b0124852ecbe9338ae2e30ec6aac7"
+      },
+      "profile": {
+        "path": "aimbuddy-first-person/model.json",
+        "size": 246,
+        "sha256": "43a09e88305dadeed4a9a084c80443f6bed9901e7cbf968ba61cb451651eabe6"
+      }
+    },
+    {
       "id": "aimbuddy-general",
       "title": "AimBuddy General",
       "description": "Finds players in Android and PC shooters, first and third person, and leaves out your own character.",

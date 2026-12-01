@@ -1,0 +1,8 @@
+{
+  "title": "AimBuddy First Person",
+  "description": "Finds players in first-person shooters on Android and PC, such as Standoff 2 and CS:GO.",
+  "author": "AimBuddy",
+  "version": 1,
+  "roles": ["body", "head", "ignore"],
+  "inputSize": 256
+}
