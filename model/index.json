@@ -4,7 +4,7 @@
     {
       "id": "aimbuddy-first-person",
       "title": "AimBuddy First Person",
-      "description": "Finds players in first-person shooters on Android, such as Standoff 2.",
+      "description": "Finds players in first-person shooters on Android.",
       "author": "AimBuddy",
       "version": 1,
       "param": {
@@ -19,8 +19,8 @@
       },
       "profile": {
         "path": "aimbuddy-first-person/model.json",
-        "size": 229,
-        "sha256": "19c3af309019e327d9c7dc46796e3d272c22e04a8d404fc91e3aea12563bdf2b"
+        "size": 209,
+        "sha256": "2a8ebbea01617c57306b754708eeb0d8223f280580590498ef08125eb71f4e51"
       }
     },
     {

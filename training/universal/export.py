@@ -17,9 +17,9 @@ from ultralytics import YOLO
 # What the store shows for each of the two models (model/README.md: title at most 40 characters, description 160).
 PROFILES = {
     "first": ("AimBuddy First Person",
-              "Finds players in first-person shooters on Android, such as Standoff 2."),
+              "Finds players in first-person shooters on Android."),
     "third": ("AimBuddy Third Person",
-              "Finds players in third-person shooters such as Free Fire and PUBG Mobile, and leaves out your own "
+              "Finds players in third-person shooters on Android, and leaves out your own "
               "character."),
 }
 
