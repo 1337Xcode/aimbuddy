@@ -198,7 +198,8 @@ bool TouchServer::openLoop() {
 
 bool TouchServer::openDevices(Reason* reason) {
     int deniedNodes = 0;
-    std::vector<TouchscreenInfo> screens = findTouchscreens(&deniedNodes);
+    std::vector<std::string> refused;
+    std::vector<TouchscreenInfo> screens = findTouchscreens(&deniedNodes, &refused);
     if (!options_.devicePath.empty()) {
         std::vector<TouchscreenInfo> wanted;
         for (const TouchscreenInfo& screen : screens) {
@@ -211,6 +212,9 @@ bool TouchServer::openDevices(Reason* reason) {
     if (screens.empty()) {
         *reason = deniedNodes > 0 ? Reason::kTouchscreenDenied : Reason::kNoTouchscreen;
         say("no usable touchscreen found (%d input devices refused to open)", deniedNodes);
+        for (const std::string& line : refused) {
+            say("not a touchscreen: %s", line.c_str());
+        }
         return false;
     }
     screenInfo_ = screens.front();

@@ -26,10 +26,11 @@ struct TouchscreenInfo {
 
 /**
  * Finds the touchscreens the calling user can read, largest first. If `deniedNodes` is given, it
- * receives the number of input devices that exist but may not be opened, which tells a missing
- * touchscreen from missing permission.
+ * receives the number of input devices that exist but may not be opened (and 1 more when they cannot
+ * even be listed), which tells a missing touchscreen from missing permission. If `refused` is given,
+ * it receives, for each other input device that is no usable touchscreen, its name and why.
  */
-std::vector<TouchscreenInfo> findTouchscreens(int* deniedNodes = nullptr);
+std::vector<TouchscreenInfo> findTouchscreens(int* deniedNodes = nullptr, std::vector<std::string>* refused = nullptr);
 
 /// Finds the input devices that have a volume key.
 std::vector<std::string> findVolumeKeyDevices();

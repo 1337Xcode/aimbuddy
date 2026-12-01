@@ -1,3 +1,5 @@
+#include <string>
+
 #include "core/touchscreen_fit.h"
 #include "test_harness.h"
 
@@ -51,4 +53,19 @@ TEST(a_device_without_slots_or_positions_is_not_a_fit) {
     DeviceTraits noTrackingId = phoneScreen();
     noTrackingId.trackingId = false;
     CHECK(classifyTouchscreen(noTrackingId) == TouchscreenFit::kNone);
+}
+
+TEST(the_reason_a_device_is_refused_is_named) {
+    CHECK(whyNotATouchscreen(phoneScreen()) == nullptr);
+    DeviceTraits touchpad = phoneScreen();
+    touchpad.pointer = true;
+    CHECK(std::string(whyNotATouchscreen(touchpad)) == "a touchpad that moves a pointer");
+    DeviceTraits keys;
+    CHECK(std::string(whyNotATouchscreen(keys)) == "reports no touch positions");
+    // Multi-touch protocol A, as some PC emulators and old drivers have: positions but no slots.
+    DeviceTraits protocolA = phoneScreen();
+    protocolA.slots = false;
+    CHECK(std::string(whyNotATouchscreen(protocolA)) == "reports touches in the old way, without numbered contacts");
+    // Every device the classification refuses has a reason.
+    CHECK(classifyTouchscreen(protocolA) == TouchscreenFit::kNone);
 }

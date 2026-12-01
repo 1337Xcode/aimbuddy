@@ -45,11 +45,15 @@ std::string readText(int fd, unsigned long request) {
 
 /**
  * Describes the device at `path` if it is a touchscreen the multiplexer can copy, and says how
- * well it fits (see classifyTouchscreen).
+ * well it fits (see classifyTouchscreen). Otherwise `refused` says why: the device's name and the
+ * reason, or nothing for a device that may not be opened, which `denied` then says.
  */
-bool describeTouchscreen(const std::string& path, TouchscreenInfo* out, TouchscreenFit* fit) {
+bool describeTouchscreen(const std::string& path, TouchscreenInfo* out, TouchscreenFit* fit, std::string* refused,
+                         bool* denied) {
     const int fd = ::open(path.c_str(), O_RDONLY | O_CLOEXEC);
     if (fd < 0) {
+        // The file's permissions may let the helper in while the system's security policy keeps it out.
+        *denied = errno == EACCES || errno == EPERM;
         return false;
     }
     unsigned char absBits[ABS_MAX / 8 + 1] = {0};
@@ -69,6 +73,8 @@ bool describeTouchscreen(const std::string& path, TouchscreenInfo* out, Touchscr
     }
     *fit = classifyTouchscreen(traits);
     if (*fit == TouchscreenFit::kNone) {
+        const char* why = readable ? whyNotATouchscreen(traits) : "does not say what it is";
+        *refused = path + " \"" + readText(fd, EVIOCGNAME(256)) + "\": " + why;
         ::close(fd);
         return false;
     }
@@ -98,17 +104,26 @@ bool describeTouchscreen(const std::string& path, TouchscreenInfo* out, Touchscr
     const bool endsWithSuffix =
         info.name.size() >= sizeof(kVirtualNameSuffix) - 1 &&
         info.name.compare(info.name.size() - (sizeof(kVirtualNameSuffix) - 1), std::string::npos, kVirtualNameSuffix) == 0;
-    if (!info.device.isUsable() || info.device.slotCount < 2 || endsWithSuffix) {
+    if (endsWithSuffix) {
+        return false;   // AimBuddy's own virtual touchscreen, left over or in use
+    }
+    if (!info.device.isUsable() || info.device.slotCount < 2) {
+        *refused = path + " \"" + info.name + "\": " + std::to_string(info.device.slotCount) +
+                   " numbered contacts, where 2 to " + std::to_string(kMaxRealSlots) + " can be copied";
         return false;
     }
     *out = info;
     return true;
 }
 
-/// Paths of every /dev/input/event* node, in the order of their numbers (event2 before event10).
-std::vector<std::string> listEventNodes() {
+/// Paths of every /dev/input/event* node, in the order of their numbers (event2 before event10). `listed`, when given, is
+/// false when the folder could not be read.
+std::vector<std::string> listEventNodes(bool* listed = nullptr) {
     std::vector<std::pair<int, std::string>> nodes;
     DIR* directory = opendir("/dev/input");
+    if (listed != nullptr) {
+        *listed = directory != nullptr;
+    }
     if (directory == nullptr) {
         return {};
     }
@@ -135,19 +150,33 @@ int64_t TouchscreenInfo::area() const {
     return static_cast<int64_t>(x.maximum - x.minimum + 1) * static_cast<int64_t>(y.maximum - y.minimum + 1);
 }
 
-std::vector<TouchscreenInfo> findTouchscreens(int* deniedNodes) {
+std::vector<TouchscreenInfo> findTouchscreens(int* deniedNodes, std::vector<std::string>* refused) {
     std::vector<TouchscreenInfo> likely;
     std::vector<TouchscreenInfo> possible;
-    for (const std::string& path : listEventNodes()) {
-        if (access(path.c_str(), R_OK) != 0 && errno == EACCES && deniedNodes != nullptr) {
-            ++*deniedNodes;
+    int denied = 0;
+    bool listed = true;
+    for (const std::string& path : listEventNodes(&listed)) {
+        if (access(path.c_str(), R_OK) != 0 && errno == EACCES) {
+            ++denied;
             continue;
         }
         TouchscreenInfo info;
         TouchscreenFit fit = TouchscreenFit::kNone;
-        if (describeTouchscreen(path, &info, &fit)) {
+        std::string why;
+        bool deniedOpen = false;
+        if (describeTouchscreen(path, &info, &fit, &why, &deniedOpen)) {
             (fit == TouchscreenFit::kLikely ? likely : possible).push_back(info);
+        } else if (deniedOpen) {
+            ++denied;
+        } else if (!why.empty() && refused != nullptr) {
+            refused->push_back(why);
         }
+    }
+    if (!listed) {
+        ++denied;   // the input devices could not even be listed
+    }
+    if (deniedNodes != nullptr) {
+        *deniedNodes = denied;
     }
     // A device that looks like a phone's touchscreen wins; the looser matches are only for devices
     // that leave out what phones have (an emulator's screen, some old drivers).

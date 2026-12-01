@@ -28,6 +28,23 @@ inline TouchscreenFit classifyTouchscreen(const DeviceTraits& traits) {
     return traits.direct && traits.touchButton ? TouchscreenFit::kLikely : TouchscreenFit::kPossible;
 }
 
+/**
+ * Why a device is no touchscreen the multiplexer can copy, in words for the player who reads the touch test; null
+ * when it is one. Read in the order classifyTouchscreen checks.
+ */
+inline const char* whyNotATouchscreen(const DeviceTraits& traits) {
+    if (traits.pointer) {
+        return "a touchpad that moves a pointer";
+    }
+    if (!traits.positions) {
+        return "reports no touch positions";
+    }
+    if (!traits.slots || !traits.trackingId) {
+        return "reports touches in the old way, without numbered contacts";
+    }
+    return nullptr;
+}
+
 }  // namespace aimbuddy::touch
 
 #endif  // AIMBUDDY_CORE_TOUCHSCREEN_FIT_H
