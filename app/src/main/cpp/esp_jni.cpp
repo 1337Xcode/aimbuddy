@@ -34,6 +34,7 @@ namespace std {
 #pragma clang diagnostic pop
 
 #include "app_state.h"
+#include "core/session_log.h"
 #include "utils/logger.h"
 
 /**
@@ -314,6 +315,21 @@ Java_com_aimbuddy_NativeBridge_loadSettings(JNIEnv* env, jclass /* clazz */, jst
 }
 
 /// All settings as `name=value` lines, for the app's screens.
+/// The session log as UTF-8 bytes. Bytes, not a string: a logged file name may not be valid modified UTF-8.
+JNIEXPORT jbyteArray JNICALL Java_com_aimbuddy_NativeBridge_sessionLog(JNIEnv* env, jclass /* clazz */) {
+    const std::string text = aimbuddy::sessionLog().text();
+    jbyteArray bytes = env->NewByteArray(static_cast<jsize>(text.size()));
+    if (bytes != nullptr) {
+        env->SetByteArrayRegion(bytes, 0, static_cast<jsize>(text.size()), reinterpret_cast<const jbyte*>(text.data()));
+    }
+    return bytes;
+}
+
+/// Adds a line from the Kotlin side to the session log.
+JNIEXPORT void JNICALL Java_com_aimbuddy_NativeBridge_noteLog(JNIEnv* env, jclass /* clazz */, jstring line) {
+    aimbuddy::writeLog(ANDROID_LOG_INFO, false, "%s", toStdString(env, line).c_str());
+}
+
 JNIEXPORT jstring JNICALL Java_com_aimbuddy_NativeBridge_settingsSnapshot(JNIEnv* env, jclass /* clazz */) {
     const std::string text = aimbuddy::SettingsStore::serialize(g_settingsStore.get());
     return env->NewStringUTF(text.c_str());

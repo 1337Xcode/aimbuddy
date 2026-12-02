@@ -212,6 +212,8 @@
     <string name="about_version">Версия</string>
     <string name="about_source">Исходный код на GitHub</string>
     <string name="about_license">Лицензия</string>
+    <string name="about_share_log">Отправить журнал для отчёта об ошибке</string>
+    <string name="about_share_log_hint">Что AimBuddy делал с момента запуска, с вашим телефоном и настройками. Ничего не отправляется, пока вы не выберете куда.</string>
     <string name="about_notices">Уведомления об открытом коде</string>
     <string name="about_updates">Обновления</string>
     <string name="about_updates_check">Проверить</string>

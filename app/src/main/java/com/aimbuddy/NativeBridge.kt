@@ -53,6 +53,14 @@ object NativeBridge {
     @JvmStatic
     external fun loadSettings(settingsPath: String)
 
+    /** The session log as UTF-8: the lines logged since the app started, oldest first (see SessionLogShare). */
+    @JvmStatic
+    external fun sessionLog(): ByteArray
+
+    /** Adds a line from outside the native code, such as the touch helper's output, to the session log. */
+    @JvmStatic
+    external fun noteLog(line: String)
+
     /** All settings as `name=value` lines (the names are the ones in the settings file). */
     @JvmStatic
     external fun settingsSnapshot(): String

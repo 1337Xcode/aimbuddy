@@ -214,6 +214,8 @@
     <string name="about_version">Version</string>
     <string name="about_source">Source code on GitHub</string>
     <string name="about_license">License</string>
+    <string name="about_share_log">Share a log for a bug report</string>
+    <string name="about_share_log_hint">What AimBuddy did since it started, with your phone and settings. Nothing is sent until you pick where.</string>
     <string name="about_notices">Open source notices</string>
     <string name="about_updates">Updates</string>
     <string name="about_updates_check">Check now</string>

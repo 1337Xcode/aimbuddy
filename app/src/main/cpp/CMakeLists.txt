@@ -148,6 +148,7 @@ set(IMGUI_SOURCES
 # =============================================================================
 set(ESP_SOURCES
     esp_jni.cpp
+    utils/logger.cpp
     capture/roi_capture.cpp
     pipeline/detection_pipeline.cpp
     overlay/target_overlay.cpp
@@ -165,6 +166,7 @@ set(ESP_SOURCES
     core/output_agreement.cpp
     core/own_character.cpp
     core/response_estimator.cpp
+    core/session_log.cpp
     detector/backend_timing.cpp
     detector/detector.cpp
     detector/litert_runtime.cpp

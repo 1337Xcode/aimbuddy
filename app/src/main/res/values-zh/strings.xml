@@ -212,6 +212,8 @@
     <string name="about_version">版本</string>
     <string name="about_source">GitHub 上的源代码</string>
     <string name="about_license">许可证</string>
+    <string name="about_share_log">分享日志以报告问题</string>
+    <string name="about_share_log_hint">AimBuddy 自启动以来的运行记录，以及手机型号和设置。在你选择发送位置之前不会发送任何内容。</string>
     <string name="about_notices">开源声明</string>
     <string name="about_updates">更新</string>
     <string name="about_updates_check">立即检查</string>

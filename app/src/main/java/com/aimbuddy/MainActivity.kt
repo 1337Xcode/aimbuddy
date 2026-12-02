@@ -316,6 +316,7 @@ class MainActivity : AppCompatActivity() {
                                 touchReturn = Screen.SETTINGS
                                 screen = Screen.TOUCH
                             },
+                            shareLog = { SessionLogShare.share(this@MainActivity) },
                         ),
                         listState = settingsListState,
                         onBack = { screen = Screen.HOME },

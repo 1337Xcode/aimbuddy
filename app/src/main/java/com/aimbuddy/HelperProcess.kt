@@ -16,9 +16,10 @@ import kotlin.concurrent.thread
  * can hold it. Everything else it has to say, why it stopped included, goes to its error output. This
  * class reads both, finds that line, and keeps the last lines so the player can be told why it stopped.
  * [TouchHelper] uses it for both routes, which differ only in how the process is started ([ShizukuProcess],
- * whose error output is a pipe of its own, or [RootShell], which joins the two).
+ * whose error output is a pipe of its own, or [RootShell], which joins the two). [noteLine] is given every line
+ * the helper prints, as it comes; the app keeps them in the session log.
  */
-class HelperProcess(private val process: Process) {
+class HelperProcess(private val process: Process, private val noteLine: (String) -> Unit = {}) {
 
     private val lock = Any()
     private val lines = ArrayDeque<String>()
@@ -53,6 +54,7 @@ class HelperProcess(private val process: Process) {
                         lines.removeFirst()
                     }
                 }
+                noteLine(line)
                 onLine(line)
             }
         } catch (_: IOException) {

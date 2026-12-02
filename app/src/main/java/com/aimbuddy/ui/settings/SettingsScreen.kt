@@ -90,6 +90,7 @@ class SettingsActions(
     val updateAction: () -> Unit,
     val setAutoUpdateCheck: (Boolean) -> Unit,
     val openTouchAccess: () -> Unit,
+    val shareLog: () -> Unit,
 )
 
 /**
@@ -473,6 +474,14 @@ private fun AboutGroup(updateStatus: UpdateStatus, autoUpdateCheck: Boolean, act
                 title = stringResource(R.string.about_notices),
                 trailing = { Chevron() },
                 onClick = onShowNotices,
+            )
+        }
+        row {
+            ListRow(
+                title = stringResource(R.string.about_share_log),
+                subtitle = stringResource(R.string.about_share_log_hint),
+                trailing = { Chevron() },
+                onClick = actions.shareLog,
             )
         }
     }

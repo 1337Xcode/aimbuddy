@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What the log provider may hand out: the session log the player chose to share, and nothing else in the cache. -->
+<paths>
+    <cache-path name="logs" path="logs/" />
+</paths>

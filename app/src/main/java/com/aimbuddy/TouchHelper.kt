@@ -163,7 +163,7 @@ class TouchHelper(private val context: Context) {
             Log.w(TAG, startError, e)
             return 0
         }
-        val started = HelperProcess(process)
+        val started = HelperProcess(process) { line -> NativeBridge.noteLog("helper: $line") }
         helper = started
         return started.awaitPort(HELPER_START_MS)
     }
