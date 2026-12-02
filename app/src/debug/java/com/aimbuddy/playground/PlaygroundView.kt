@@ -8,6 +8,7 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Shader
 import android.os.SystemClock
+import android.util.Log
 import android.util.SparseArray
 import android.view.MotionEvent
 import android.view.View
@@ -344,10 +345,15 @@ internal class PlaygroundView(
     }
 
     private fun updateFire() {
-        fireHeld = (0 until pointers.size()).any {
+        val held = (0 until pointers.size()).any {
             val pointer = pointers.valueAt(it)
             pointer.role == Role.BUTTON && hypot(pointer.x - width * FIRE_X, pointer.y - height * FIRE_Y) <= buttonRadius() * 1.5f
         }
+        if (held != fireHeld) {
+            // a test counts the presses of the fire button from these lines
+            Log.i("Playground", if (held) "Fire button down (${pointers.size()} fingers)" else "Fire button up")
+        }
+        fireHeld = held
     }
 
     /** Asks for the camera turn that follows a finger's move, to happen after the game's delay. */
