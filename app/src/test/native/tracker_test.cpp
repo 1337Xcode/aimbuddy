@@ -633,6 +633,46 @@ TEST(tracker_follows_a_target_that_peeks_out_of_cover) {
     CHECK(tracker.snapshot(30 * 16 * kMs, views, aimbuddy::kMaxTracks) == 1);  // no ghost duplicate
 }
 
+TEST(tracker_follows_a_fast_strafer_through_its_turns) {
+    // A 40 by 80 px target strafing at 400 px/s, turning every half second, seen 15 times a second with 3 px of noise and
+    // one result in ten missing. It moves 27 px between results, so at a turn its box lies clear of where it was heading.
+    Tracker tracker;
+    constexpr int64_t kPeriodNs = 66 * kMs;
+    constexpr int64_t kLatencyNs = 70 * kMs;
+    auto truthX = [](int64_t ns) {
+        const float leg = std::fmod(static_cast<float>(ns) / 1e9f, 1.0f);
+        return 500.0f + 400.0f * (leg < 0.5f ? leg : 1.0f - leg);
+    };
+    uint32_t seed = 7;
+    auto nextUnit = [&seed]() {
+        seed = seed * 1664525u + 1013904223u;
+        return static_cast<float>(seed >> 8) / 16777216.0f;
+    };
+    float errorSum = 0.0f;
+    int samples = 0;
+    int lost = 0;
+    for (int64_t t = 0; t <= 6000 * kMs; t += kPeriodNs) {
+        const float noise = (nextUnit() + nextUnit() + nextUnit() - 1.5f) * 6.0f;
+        const Detection detection = box(truthX(t) + noise, 300.0f, 40.0f, 80.0f);
+        const int count = nextUnit() < 0.1f ? 0 : 1;
+        tracker.update(&detection, count, t, nullptr, t + kLatencyNs);
+        if (t < 500 * kMs) {
+            continue;
+        }
+        TrackView view;
+        const float expectedX = truthX(t + kLatencyNs);
+        if (!viewNear(tracker, t + kLatencyNs, expectedX, 300.0f, &view) || std::fabs(view.centerX - expectedX) > 120.0f) {
+            ++lost;
+            continue;
+        }
+        errorSum += std::fabs(view.centerX - expectedX);
+        ++samples;
+    }
+    // Without the widened matching it was lost in 11 of the 83 results and was 25.4 px off on average.
+    CHECK(lost <= 6);
+    CHECK(samples > 0 && errorSum / samples < 20.0f);
+}
+
 TEST(tracker_keeps_classes_apart) {
     Tracker tracker;
     // A body and a head box occupy the same place but are different classes; each keeps its own track.

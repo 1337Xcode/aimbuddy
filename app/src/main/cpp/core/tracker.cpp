@@ -291,7 +291,8 @@ void Tracker::startTrack(const Detection& detection, int64_t captureNs) {
     correctTrack(track, detection);
 }
 
-float Tracker::pairCost(const Track& track, const Detection& detection, const MatchGate& gate) const {
+float Tracker::pairCost(const Track& track, const Detection& detection, const MatchGate& gate,
+                        float bufferRatio) const {
     if (track.classId != detection.classId) {
         return kBlockedCost;
     }
@@ -307,9 +308,11 @@ float Tracker::pairCost(const Track& track, const Detection& detection, const Ma
 
     // A target stepping out from cover changes its visible box a lot, but the new box usually
     // lies inside the old one (or the reverse). Counting that containment keeps its identity.
-    const Overlap shared = measureOverlap(track.x.position, track.y.position, track.width.value,
-                                          track.height.value, detCenterX, detCenterY,
-                                          detection.width, detection.height);
+    // A buffer widens both boxes around their centres first (see bufferRatioFor).
+    const float grow = 1.0f + 2.0f * bufferRatio;
+    const Overlap shared = measureOverlap(track.x.position, track.y.position, track.width.value * grow,
+                                          track.height.value * grow, detCenterX, detCenterY,
+                                          detection.width * grow, detection.height * grow);
     const float overlap = std::max(shared.overUnion(), config_.containmentWeight * shared.overSmaller());
     float cost;
     if (overlap >= gate.minIou) {
@@ -334,15 +337,18 @@ float Tracker::pairCost(const Track& track, const Detection& detection, const Ma
 
 int Tracker::matchPass(const int* trackIndices, int trackCount, const int* detectionIndices,
                        int detectionCount, const Detection* detections, const MatchGate& gate,
-                       Match* matches) const {
+                       Match* matches, float bufferRatio) const {
     if (trackCount == 0 || detectionCount == 0) {
         return 0;
     }
     float cost[kMaxTracks * kMaxDetections];
     for (int t = 0; t < trackCount; ++t) {
+        const Track& track = tracks_[trackIndices[t]];
+        const float trackBuffer = bufferRatio > 0.0f ? bufferRatioFor(track, bufferRatio) : 0.0f;
         for (int d = 0; d < detectionCount; ++d) {
-            cost[t * detectionCount + d] =
-                pairCost(tracks_[trackIndices[t]], detections[detectionIndices[d]], gate);
+            cost[t * detectionCount + d] = bufferRatio > 0.0f && trackBuffer <= 0.0f
+                                               ? kBlockedCost
+                                               : pairCost(track, detections[detectionIndices[d]], gate, trackBuffer);
         }
     }
     int detectionForTrack[kMaxTracks];
@@ -355,6 +361,24 @@ int Tracker::matchPass(const int* trackIndices, int trackCount, const int* detec
         }
     }
     return matchCount;
+}
+
+/**
+ * How far to widen a target's box in a buffered pass, or 0 when it takes no part. Only a target that moves and was seen
+ * within the last few results is widened: a box beside a still target, or near one missed for long, is more likely
+ * someone else. A buffer that also grew with the target's speed lost more small targets in testing, so it does not.
+ */
+float Tracker::bufferRatioFor(const Track& track, float baseRatio) const {
+    const float height = std::max(track.height.value, 1.0f);
+    const float speed = std::hypot(track.x.velocity, track.y.velocity);
+    if (speed < config_.bufferMinSpeedPerBox * height) {
+        return 0.0f;
+    }
+    const int64_t unseenNs = track.stateNs - track.lastSeenNs;
+    if (arrivalGapNs_ > 0 && unseenNs > 3 * arrivalGapNs_) {
+        return 0.0f;
+    }
+    return baseRatio;
 }
 
 void Tracker::update(const Detection* detections, int count, int64_t captureNs, const ScanRegion* scanned,
@@ -410,6 +434,28 @@ void Tracker::update(const Detection* detections, int count, int64_t captureNs, 
     }
     const MatchGate strongGate{config_.minIou, config_.gateSigmas, true, 1.5f};
     applyMatches(matchPass(confirmed, confirmedCount, strong, strongCount, detections, strongGate, matches));
+
+    // Pass 1b: a moving target that no strong box overlaps, because it turned or sped up between two results, is
+    // tried again with both boxes widened, first a little and then more. A plain overlap always wins: pass 1 has
+    // already taken those boxes.
+    for (const float bufferRatio : {config_.smallBufferRatio, config_.largeBufferRatio}) {
+        int unmatched[kMaxTracks];
+        int unmatchedCount = 0;
+        for (int c = 0; c < confirmedCount; ++c) {
+            if (!tracks_[confirmed[c]].matchedNow) {
+                unmatched[unmatchedCount++] = confirmed[c];
+            }
+        }
+        int strongFree[kMaxDetections];
+        int strongFreeCount = 0;
+        for (int s = 0; s < strongCount; ++s) {
+            if (!detectionUsed[strong[s]]) {
+                strongFree[strongFreeCount++] = strong[s];
+            }
+        }
+        applyMatches(matchPass(unmatched, unmatchedCount, strongFree, strongFreeCount, detections, strongGate,
+                               matches, bufferRatio));
+    }
 
     // Pass 2: targets seen in the previous update may still be held by weak detections (a
     // partly hidden or blurred target). Missed targets are not recovered this way, to avoid

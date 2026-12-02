@@ -92,6 +92,11 @@ struct TrackerConfig {
     float containmentWeight = 0.6f;   ///< Counts a box lying inside the other as this fraction of a full overlap.
     float sizeSnapRatio = 0.25f;      ///< A size change bigger than this is a visibility change, not noise.
     float duplicateIou = 0.85f;       ///< Two targets overlapping this much are the same one; the newer is dropped.
+    float smallBufferRatio = 0.3f;    ///< A moving target that no box overlaps is tried again with both boxes widened by this
+    float largeBufferRatio = 0.5f;    ///< fraction of their size on each side, then by this one. A fast target that turns
+                                      ///< leaves its predicted box between two results, and the boxes no longer touch.
+    float bufferMinSpeedPerBox = 1.0f; ///< Only a target moving faster than this, in box heights per second, is widened: a still
+                                      ///< target's next box overlaps its last one, so a box beside it is someone else.
 
     // --- Timing ---
     int64_t holdNs = 120'000'000;         ///< Keep drawing a missed target at full opacity this long.
@@ -258,10 +263,11 @@ private:
     void predictTrack(Track& track, int64_t toNs) const;
     void correctTrack(Track& track, const Detection& detection) const;
     void startTrack(const Detection& detection, int64_t captureNs);
-    float pairCost(const Track& track, const Detection& detection, const MatchGate& gate) const;
+    float pairCost(const Track& track, const Detection& detection, const MatchGate& gate, float bufferRatio) const;
     int matchPass(const int* trackIndices, int trackCount, const int* detectionIndices,
                   int detectionCount, const Detection* detections, const MatchGate& gate,
-                  Match* matches) const;
+                  Match* matches, float bufferRatio = 0.0f) const;
+    float bufferRatioFor(const Track& track, float baseRatio) const;
     void projectTrack(const Track& track, int64_t atNs, TrackView& view) const;
     void keepGroupsSeen(const Detection* detections, int count, bool* detectionUsed);
     void removeDuplicates();
