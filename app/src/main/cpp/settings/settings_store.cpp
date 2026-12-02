@@ -70,6 +70,16 @@ void visitFields(Settings_& s, Visitor&& visit) {
     visit("anchorRadius", s.anchorRadius);
     visit("showAnchor", s.showAnchor);
     visit("anchorOpacity", s.anchorOpacity);
+    visit("fireEnabled", s.fireEnabled);
+    visit("fireMode", s.fireMode);
+    visit("fireRate", s.fireRate);
+    visit("fireBurstTaps", s.fireBurstTaps);
+    visit("fireDelayMs", s.fireDelayMs);
+    visit("fireVary", s.fireVary);
+    visit("fireX", s.fireX);
+    visit("fireY", s.fireY);
+    visit("fireRadius", s.fireRadius);
+    visit("showFireButton", s.showFireButton);
     visit("touchBackend", s.touchBackend);
     visit("streamerMode", s.streamerMode);
     visit("language", s.language);
@@ -211,6 +221,13 @@ void Settings::clamp() {
     anchorY = clampTo(anchorY, 0.05f, 0.95f);
     anchorRadius = clampTo(anchorRadius, 50.0f, 500.0f);
     anchorOpacity = clampTo(anchorOpacity, 0.1f, 1.0f);
+    fireMode = std::clamp(fireMode, 0, 2);
+    fireRate = clampTo(fireRate, 2.0f, 15.0f);
+    fireBurstTaps = std::clamp(fireBurstTaps, 2, 6);
+    fireDelayMs = clampTo(fireDelayMs, 0.0f, 300.0f);
+    fireX = clampTo(fireX, 0.02f, 0.98f);
+    fireY = clampTo(fireY, 0.02f, 0.98f);
+    fireRadius = clampTo(fireRadius, 30.0f, 150.0f);
     touchBackend = std::clamp(touchBackend, 0, 2);
     language = std::clamp(language, 0, 2);
 }
@@ -235,6 +252,14 @@ TouchArea Settings::touchAreaOn(float displayWidth, float displayHeight) const {
                                          std::min(area.centerY, displayHeight - area.centerY));
     area.radiusPx = std::min(area.radiusPx, nearestEdgePx);
     return area;
+}
+
+TouchArea Settings::fireButtonOn(float displayWidth, float displayHeight) const {
+    TouchArea button;
+    button.centerX = std::clamp(fireX * displayWidth, 0.0f, std::max(displayWidth, 0.0f));
+    button.centerY = std::clamp(fireY * displayHeight, 0.0f, std::max(displayHeight, 0.0f));
+    button.radiusPx = fireRadius;
+    return button;
 }
 
 Settings SettingsStore::withValue(const Settings& settings, const std::string& name, const std::string& value) {

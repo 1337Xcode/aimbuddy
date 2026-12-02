@@ -40,6 +40,10 @@ constexpr int64_t kSettleNs = 700'000'000;
 /// Priority of the loop thread; a late step is a late correction. The system may refuse a value this low.
 constexpr int kThreadNice = -8;
 
+/// Times a lift of the fire finger is sent again on the steps after it. The link drops a request the helper cannot take at
+/// once, and a lost lift would hold the fire button down; the helper ignores a lift of a finger that is already up.
+constexpr int kFireLiftRepeats = 3;
+
 /// How much steering (0 to 1) the log calls the player steering; it calls them stopped well below that.
 constexpr float kLoggedSteering = 0.5f;
 
@@ -97,6 +101,7 @@ AimLoop::Stats AimLoop::stats() const {
     stats.helperState = link_->state();
     stats.helperReason = link_->reason();
     stats.fingerDown = fingerDown_.load(std::memory_order_relaxed);
+    stats.fireDown = fireDown_.load(std::memory_order_relaxed);
     stats.lockedTrack = lockedTrack_.load(std::memory_order_relaxed);
     return stats;
 }
@@ -155,6 +160,7 @@ void AimLoop::refreshConfig(int64_t nowNs) {
     lastConfigNs_ = nowNs;
     config_ = source_();
     controller_.setSettings(config_.aim);
+    fire_.setSettings(config_.fire);
     motion_->setPrior(config_.cameraGuess, config_.learnCamera);
     reportLearned(nowNs);
 }
@@ -240,10 +246,12 @@ void AimLoop::stepWhileActive(int64_t nowNs) {
             sendOutput(controller_.step(nowNs, *tracker_, *profile_, PlayerInput()));
         }
         if (nowNs - std::max(mergingSinceNs_, displayChangedNs) < kSettleNs) {
+            sendFire(fire_.release());
             keepHeartbeat(nowNs, kHeartbeatNs);
             return;
         }
         sendOutput(controller_.step(nowNs, *tracker_, *profile_, readPlayer(nowNs)));
+        stepFire(nowNs);
 #ifdef AIMBUDDY_DEBUG_HOOKS
         recordTrace(nowNs);
 #endif
@@ -268,6 +276,55 @@ void AimLoop::stepWhileActive(int64_t nowNs) {
     lockedTrack_.store(controller_.lockedTrackId(), std::memory_order_relaxed);
 }
 
+/** Presses or lifts the fire finger as the fire control decides, from whether the aim is on the locked target now. */
+void AimLoop::stepFire(int64_t nowNs) {
+    sendFire(fire_.step(nowNs, isAimOnTarget(nowNs)));
+}
+
+/// Sends what the fire control decided. A lift is sent again on the next few steps (see kFireLiftRepeats).
+void AimLoop::sendFire(const FireOutput& output) {
+    switch (output.action) {
+        case FireAction::kDown:
+            link_->fireDown(output.x, output.y);
+            fireLiftRepeats_ = 0;
+            break;
+        case FireAction::kUp:
+            link_->fireUp();
+            fireLiftRepeats_ = kFireLiftRepeats;
+            break;
+        case FireAction::kNone:
+            if (fireLiftRepeats_ > 0 && !fire_.isDown()) {
+                link_->fireUp();
+                --fireLiftRepeats_;
+            }
+            break;
+    }
+    fireDown_.store(fire_.isDown(), std::memory_order_relaxed);
+}
+
+/// True when the crosshair is on the upper half of the target the aim is locked on, and that target is a real one.
+bool AimLoop::isAimOnTarget(int64_t nowNs) const {
+    const int lockedId = controller_.lockedTrackId();
+    if (lockedId < 0) {
+        return false;
+    }
+    TrackView views[kMaxTracks];
+    const int count = tracker_->snapshot(nowNs, views, kMaxTracks);
+    const Display display = currentDisplay();
+    for (int i = 0; i < count; ++i) {
+        const TrackView& view = views[i];
+        if (view.id != lockedId) {
+            continue;
+        }
+        if (view.phase == TrackPhase::kTentative || controller_.isDecoy(view, nowNs)) {
+            return false;
+        }
+        return isInFireZone(view.centerX, view.centerY, view.width, view.height, static_cast<float>(display.width) * 0.5f,
+                            static_cast<float>(display.height) * 0.5f);
+    }
+    return false;
+}
+
 /** Writes a log line when the helper changes state or the assist finger goes down or up. */
 void AimLoop::logChanges(touch::protocol::State state) {
     if (state != loggedState_) {
@@ -289,6 +346,9 @@ void AimLoop::logChanges(touch::protocol::State state) {
 }
 
 void AimLoop::forgetFinger(int64_t nowNs) {
+    (void)fire_.release();   // the fire finger is gone with the screen, or was lifted just before
+    fireLiftRepeats_ = 0;
+    fireDown_.store(false, std::memory_order_relaxed);
     lookWatch_.reset();
     controller_.release();
     (void)controller_.step(nowNs, *tracker_, *profile_, PlayerInput());   // the lift has nowhere to go; this clears the state
@@ -304,6 +364,9 @@ void AimLoop::standDown(int64_t nowNs) {
     if (link_->isConnected()) {
         if (controller_.isTouching()) {
             link_->aimUp();
+        }
+        if (fire_.isDown()) {
+            link_->fireUp();
         }
         link_->release();
     }

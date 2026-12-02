@@ -26,6 +26,16 @@ struct FireSettings {
     bool vary = true;                ///< Vary each tap's timing and place a little, as a hand would.
 };
 
+/**
+ * True when the crosshair is on the part of a target the fire finger shoots at: the upper half of its body box, from the
+ * top to the centre, where the head and chest are. A box given as its centre and size, all in the same pixels.
+ */
+inline bool isInFireZone(float centerX, float centerY, float width, float height, float crosshairX, float crosshairY) {
+    const float halfWidth = width * 0.5f;
+    return crosshairX >= centerX - halfWidth && crosshairX <= centerX + halfWidth &&
+           crosshairY >= centerY - height * 0.5f && crosshairY <= centerY;
+}
+
 /// What the fire finger should do now.
 enum class FireAction : uint8_t {
     kNone,

@@ -65,6 +65,7 @@ constexpr float kFovGapPx = 2.0f;   // between the blue square and the area the 
 constexpr ImU32 kDetectionFovColor = IM_COL32(40, 140, 255, 220);
 constexpr ImU32 kAimFovColor = IM_COL32(255, 60, 60, 230);
 constexpr ImU32 kAimFovIdleColor = IM_COL32(255, 60, 60, 150);   // while the assist is off
+constexpr ImU32 kFireButtonColor = IM_COL32(255, 170, 40, 230);   // the fire button the fire finger presses
 
 
 bool g_contextCreated = false;      ///< The ImGui context, fonts and theme exist (made once, kept for the process's life).
@@ -536,6 +537,18 @@ void drawGameOverlay(const Settings& settings, const ImVec2& origin, int* bodyCo
         list->AddCircle(anchor, area.radiusPx, IM_COL32(120, 200, 255, alpha), 64, 2.0f);
     }
 
+    // Where the fire finger presses, so the player can check it sits on the game's fire button.
+    if (settings.assistEnabled && settings.fireEnabled && settings.showFireButton &&
+        !g_zoneEditing.load(std::memory_order_relaxed)) {
+        const aimbuddy::TouchArea button = settings.fireButtonOn(displayWidth, displayHeight);
+        const ImVec2 centre(button.centerX - origin.x, button.centerY - origin.y);
+        const bool pressing = aimbuddy::aimLoop().stats().fireDown;
+        list->AddCircle(centre, button.radiusPx, kFireButtonColor, 48, 2.0f);
+        if (pressing) {
+            list->AddCircleFilled(centre, button.radiusPx * 0.35f, kFireButtonColor, 32);
+        }
+    }
+
     if (settings.showCount && bodies > 0) {
         char text[64];
         std::snprintf(text, sizeof(text), "%d", bodies);
@@ -693,9 +706,10 @@ void resetTouch() {
 // The touch area editor
 // ---------------------------------------------------------------------------------------------
 
-// The touch area is the circle where the assist's finger rests. The editor lets the player drag it
-// to move it and drag the dot on its rim to resize it. While it is open the window takes every
-// touch and the assist is paused, so the player's finger and the assist's never meet.
+// The editor moves one of two circles: the touch area, where the assist's finger rests, or the fire
+// button the fire finger presses. The player drags the circle to move it and drags the dot on its
+// rim to resize it. While it is open the window takes every touch and the assist is paused, so the
+// player's finger and the app's never meet.
 
 constexpr float kZoneHandleSlope = 0.70710678f;   // the dot sits at the lower right of the circle
 
@@ -708,7 +722,11 @@ float iconHalf() { return dp(22.0f); }
 /// What the finger that is down took hold of.
 enum class Grab { kNone, kToolbar, kMove, kResize };
 
+/// Which circle the editor moves.
+enum class EditedZone { kTouchArea, kFireButton };
+
 Grab g_grab = Grab::kNone;                           ///< GL thread only.
+EditedZone g_editedZone = EditedZone::kTouchArea;    ///< GL thread only.
 ImVec2 g_grabOffset = ImVec2(0.0f, 0.0f);            ///< From the finger to the area's centre while moving.
 float g_toolbarRect[4] = {0.0f, 0.0f, 0.0f, 0.0f};   ///< The editor's buttons as drawn last: left, top, right, bottom.
 
@@ -730,7 +748,9 @@ struct ZoneGeometry {
 
 ZoneGeometry zoneGeometry(const Settings& settings, const ImVec2& origin) {
     const ImVec2 extent = displayExtent();
-    const aimbuddy::TouchArea area = settings.touchAreaOn(extent.x, extent.y);   // what the assist really uses
+    const aimbuddy::TouchArea area = g_editedZone == EditedZone::kFireButton
+                                         ? settings.fireButtonOn(extent.x, extent.y)
+                                         : settings.touchAreaOn(extent.x, extent.y);   // what the app really uses
     ZoneGeometry zone;
     zone.centre = ImVec2(area.centerX - origin.x, area.centerY - origin.y);
     zone.radius = area.radiusPx;
@@ -744,16 +764,23 @@ bool insideRect(const float rect[4], float x, float y) {
     return x >= rect[0] && y >= rect[1] && x <= rect[2] && y <= rect[3];
 }
 
-/// Puts the touch area back where it starts.
-void resetZone(Settings& settings) {
+/// Puts a circle back where it starts.
+void resetZone(Settings& settings, EditedZone zone) {
     const Settings defaults;
+    if (zone == EditedZone::kFireButton) {
+        settings.fireX = defaults.fireX;
+        settings.fireY = defaults.fireY;
+        settings.fireRadius = defaults.fireRadius;
+        return;
+    }
     settings.anchorX = defaults.anchorX;
     settings.anchorY = defaults.anchorY;
     settings.anchorRadius = defaults.anchorRadius;
 }
 
-/// Closes the menu and opens the editor in its place.
-void openZoneEditor() {
+/// Closes the menu and opens the editor for one of the circles in its place.
+void openZoneEditor(EditedZone zone) {
+    g_editedZone = zone;
     g_menuVisible.store(false, std::memory_order_relaxed);
     g_zoneEditing.store(true, std::memory_order_relaxed);
     g_grab = Grab::kNone;
@@ -814,8 +841,9 @@ void drawZoneEditor(const Settings& settings, const ImVec2& origin) {
     list->AddRectFilled(ImVec2(0.0f, 0.0f), windowSize, IM_COL32(0, 0, 0, 110));   // dim the game so the area stands out
 
     const ZoneGeometry zone = zoneGeometry(settings, origin);
-    const ImU32 accent = IM_COL32(120, 200, 255, 255);
-    list->AddCircleFilled(zone.centre, zone.radius, IM_COL32(120, 200, 255, 46), 96);
+    const bool fireButton = g_editedZone == EditedZone::kFireButton;
+    const ImU32 accent = fireButton ? kFireButtonColor : IM_COL32(120, 200, 255, 255);
+    list->AddCircleFilled(zone.centre, zone.radius, (accent & ~IM_COL32_A_MASK) | IM_COL32(0, 0, 0, 46), 96);
     list->AddCircle(zone.centre, zone.radius, accent, 96, dp(1.6f));
     const float arm = dp(7.0f);
     list->AddLine(ImVec2(zone.centre.x - arm, zone.centre.y), ImVec2(zone.centre.x + arm, zone.centre.y), accent, dp(1.0f));
@@ -834,7 +862,7 @@ void drawZoneEditor(const Settings& settings, const ImVec2& origin) {
                                    ImGuiWindowFlags_NoTitleBar;
     if (ImGui::Begin("##ZoneEditor", nullptr, flags)) {
         ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + std::min(dp(280.0f), windowSize.x - dp(40.0f)));
-        ImGui::TextUnformatted(T(Key::ZoneEditorHint));
+        ImGui::TextUnformatted(T(fireButton ? Key::FireEditorHint : Key::ZoneEditorHint));
         ImGui::PopTextWrapPos();
         if (ImGui::Button(T(Key::Done), ImVec2(dp(84.0f), 0.0f))) {
             g_zoneEditing.store(false, std::memory_order_relaxed);
@@ -843,9 +871,9 @@ void drawZoneEditor(const Settings& settings, const ImVec2& origin) {
             resetTouch();
         }
         ImGui::SameLine();
-        if (ImGui::Button(T(Key::ResetTouchArea))) {
+        if (ImGui::Button(T(fireButton ? Key::ResetFireButton : Key::ResetTouchArea))) {
             Settings edited = settings;
-            resetZone(edited);
+            resetZone(edited, g_editedZone);
             aimbuddy::settingsStore().applyEdit(settings, edited);
         }
         const ImVec2 position = ImGui::GetWindowPos();
@@ -858,14 +886,15 @@ void drawZoneEditor(const Settings& settings, const ImVec2& origin) {
     ImGui::End();
 }
 
-/// Moves the area so that its centre keeps the same distance from the finger.
+/// Moves the circle so that its centre keeps the same distance from the finger.
 void moveZoneTo(const ImVec2& finger, const ImVec2& origin) {
     const ImVec2 extent = displayExtent();
-    const float anchorX = (finger.x + g_grabOffset.x + origin.x) / extent.x;
-    const float anchorY = (finger.y + g_grabOffset.y + origin.y) / extent.y;
-    aimbuddy::settingsStore().update([anchorX, anchorY](Settings& settings) {   // the store keeps the area inside its allowed range
-        settings.anchorX = anchorX;
-        settings.anchorY = anchorY;
+    const float centreX = (finger.x + g_grabOffset.x + origin.x) / extent.x;
+    const float centreY = (finger.y + g_grabOffset.y + origin.y) / extent.y;
+    const bool fireButton = g_editedZone == EditedZone::kFireButton;
+    aimbuddy::settingsStore().update([centreX, centreY, fireButton](Settings& settings) {   // the store keeps it in range
+        (fireButton ? settings.fireX : settings.anchorX) = centreX;
+        (fireButton ? settings.fireY : settings.anchorY) = centreY;
     });
 }
 
@@ -874,6 +903,10 @@ void resizeZoneTo(const ImVec2& finger, const ImVec2& origin) {
     const ImVec2 extent = displayExtent();
     aimbuddy::settingsStore().update([&](Settings& settings) {
         const ZoneGeometry zone = zoneGeometry(settings, origin);
+        if (g_editedZone == EditedZone::kFireButton) {
+            settings.fireRadius = distanceBetween(finger, zone.centre);
+            return;
+        }
         settings.anchorRadius = distanceBetween(finger, zone.centre);
         settings.anchorRadius = settings.touchAreaOn(extent.x, extent.y).radiusPx;   // the area stops at the edge of the screen
     });
@@ -1073,6 +1106,35 @@ bool drawVisualsTab(Settings& s) {
 /// A button that stands alone in a page is this tall, in font heights, and as wide as the page.
 constexpr float kPageButtonEm = 2.2f;
 
+/// The fire finger's settings, and the button that places it on the game's fire button.
+bool drawFireSection(Settings& s) {
+    bool changed = false;
+    ImGui::SeparatorText(T(Key::FireTitle));
+    changed |= ImGui::Checkbox(T(Key::FireEnable), &s.fireEnabled);
+    menu::Footnote(T(Key::FireHint));
+    if (!s.fireEnabled) {
+        return changed;
+    }
+    const char* modes[] = {T(Key::FireModeHold), T(Key::FireModeTap), T(Key::FireModeBurst)};
+    changed |= menu::Choice(T(Key::FireMode), &s.fireMode, modes, 3);
+    if (s.fireMode != 0) {
+        changed |= menu::Slider(T(Key::FireRate), &s.fireRate, 2.0f, 15.0f, "%.0f /s");
+    }
+    if (s.fireMode == 2) {
+        changed |= menu::SliderInt(T(Key::FireBurstTaps), &s.fireBurstTaps, 2, 6, "%d");
+    }
+    changed |= menu::Slider(T(Key::FireDelay), &s.fireDelayMs, 0.0f, 300.0f, "%.0f ms");
+    changed |= ImGui::Checkbox(T(Key::FireVary), &s.fireVary);
+    changed |= ImGui::Checkbox(T(Key::ShowFireButton), &s.showFireButton);
+    const ImVec2 buttonSize(menu::ContentWidth(), kPageButtonEm * ImGui::GetFontSize());
+    ImGui::BeginDisabled(s.streamerMode);   // the editor draws over the game
+    if (menu::PillButton(T(Key::PlaceFireButton), buttonSize, menu::PillStyle::kTinted)) {
+        openZoneEditor(EditedZone::kFireButton);
+    }
+    ImGui::EndDisabled();
+    return changed;
+}
+
 bool drawAimTab(Settings& s) {
     bool changed = false;
     changed |= ImGui::Checkbox(T(Key::AssistEnable), &s.assistEnabled);
@@ -1103,11 +1165,11 @@ bool drawAimTab(Settings& s) {
     const ImVec2 buttonSize(menu::ContentWidth(), kPageButtonEm * ImGui::GetFontSize());
     ImGui::BeginDisabled(s.streamerMode);   // the editor draws over the game
     if (menu::PillButton(T(Key::MoveTouchArea), buttonSize, menu::PillStyle::kTinted)) {
-        openZoneEditor();
+        openZoneEditor(EditedZone::kTouchArea);
     }
     ImGui::EndDisabled();
     if (menu::PillButton(T(Key::ResetTouchArea), buttonSize, menu::PillStyle::kTinted)) {
-        resetZone(s);
+        resetZone(s, EditedZone::kTouchArea);
         changed = true;
     }
     if (s.streamerMode) {
@@ -1118,6 +1180,7 @@ bool drawAimTab(Settings& s) {
         changed |= menu::Slider(T(Key::AnchorY), &s.anchorY, 0.05f, 0.95f, "%.2f");
         changed |= menu::Slider(T(Key::AnchorSize), &s.anchorRadius, 50.0f, 500.0f, "%.0f px");
     }
+    changed |= drawFireSection(s);
     return changed;
 }
 

@@ -10,6 +10,7 @@
 
 #include "../core/aim_controller.h"
 #include "../core/camera_motion.h"
+#include "../core/fire_control.h"
 #include "../core/look_watch.h"
 #include "../core/model_profile.h"
 #include "../core/tracker.h"
@@ -26,6 +27,7 @@ struct AimLoopConfig {
     bool hasLearned = false;       ///< An earlier run measured the camera: the two fields below say what it found.
     CameraResponse learned;
     float learnedConfidence = 0.0f;
+    FireSettings fire;             ///< The fire finger: whether it is on, how it presses, and where the button is.
 };
 
 /**
@@ -53,6 +55,7 @@ public:
         touch::protocol::State helperState = touch::protocol::State::kStopped;
         touch::protocol::Reason helperReason = touch::protocol::Reason::kNone;
         bool fingerDown = false;
+        bool fireDown = false;
         int lockedTrack = -1;
     };
 
@@ -110,6 +113,9 @@ private:
     void standDown(int64_t nowNs);
     void forgetFinger(int64_t nowNs);
     void sendOutput(const AimOutput& output);
+    void stepFire(int64_t nowNs);
+    void sendFire(const FireOutput& output);
+    bool isAimOnTarget(int64_t nowNs) const;
     void keepHeartbeat(int64_t nowNs, int64_t maxSilenceNs);
     PlayerInput readPlayer(int64_t nowNs);
     Display currentDisplay() const;
@@ -125,6 +131,7 @@ private:
     LearnedSink learnedSink_;
 
     AimController controller_;
+    FireControl fire_;
     LookWatch lookWatch_;        ///< Tells from the helper's reports whether the player is steering the camera.
     AimLoopConfig config_;
     std::thread thread_;
@@ -143,6 +150,7 @@ private:
     bool wasMerging_ = false;
     int64_t mergingSinceNs_ = 0;           ///< When the helper took the touchscreen over.
     int64_t handledDisplayChangeNs_ = 0;   ///< The display change the loop has acted on.
+    int fireLiftRepeats_ = 0;              ///< Lifts of the fire finger still to send again (see sendFire).
     touch::protocol::State loggedState_ = touch::protocol::State::kStarting;   ///< What the log last said about the helper...
     bool loggedTouching_ = false;                                              ///< ...and about the assist finger...
     int loggedDeadFingers_ = 0;                                                ///< ...and about fingers the game ignored...
@@ -150,6 +158,7 @@ private:
 
     std::atomic<int64_t> displayChangedNs_{0};   ///< When the display last changed shape (steady clock).
     std::atomic<bool> fingerDown_{false};
+    std::atomic<bool> fireDown_{false};
     std::atomic<int> lockedTrack_{-1};
 
 #ifdef AIMBUDDY_DEBUG_HOOKS

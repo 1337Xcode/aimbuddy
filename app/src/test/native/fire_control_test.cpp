@@ -160,3 +160,12 @@ TEST(fire_varies_taps_inside_the_button_and_around_the_rate) {
     CHECK(longest <= 152 * kMs);    // 125 ms and 15%, to the next 8 ms step
     CHECK(longest - shortest >= 16 * kMs);
 }
+
+TEST(fire_zone_is_the_upper_half_of_the_body) {
+    // a box 60 px wide and 160 px tall around (1000, 500): its top is at 420
+    CHECK(aimbuddy::isInFireZone(1000.0f, 500.0f, 60.0f, 160.0f, 1000.0f, 430.0f));    // the head
+    CHECK(aimbuddy::isInFireZone(1000.0f, 500.0f, 60.0f, 160.0f, 1025.0f, 495.0f));    // the chest, near the edge
+    CHECK(!aimbuddy::isInFireZone(1000.0f, 500.0f, 60.0f, 160.0f, 1000.0f, 540.0f));   // the legs
+    CHECK(!aimbuddy::isInFireZone(1000.0f, 500.0f, 60.0f, 160.0f, 1000.0f, 410.0f));   // above the head
+    CHECK(!aimbuddy::isInFireZone(1000.0f, 500.0f, 60.0f, 160.0f, 1040.0f, 450.0f));   // beside it
+}

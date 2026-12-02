@@ -123,6 +123,17 @@ aimbuddy::AimLoopConfig makeAimLoopConfig() {
     config.learned.gainY = settings.learnedGainY;
     config.learned.delayS = settings.learnedDelayMs * 0.001f;
     config.learnedConfidence = settings.learnedConfidence;
+
+    const aimbuddy::TouchArea fireButton = settings.fireButtonOn(displayWidth, displayHeight);
+    config.fire.enabled = settings.fireEnabled && displayWidth > 0.0f;
+    config.fire.mode = static_cast<aimbuddy::FireMode>(settings.fireMode);
+    config.fire.buttonX = fireButton.centerX;
+    config.fire.buttonY = fireButton.centerY;
+    config.fire.buttonRadiusPx = fireButton.radiusPx;
+    config.fire.tapsPerSecond = settings.fireRate;
+    config.fire.burstTaps = settings.fireBurstTaps;
+    config.fire.aimHoldNs = static_cast<int64_t>(settings.fireDelayMs * 1e6f);
+    config.fire.vary = settings.fireVary;
     return config;
 }
 

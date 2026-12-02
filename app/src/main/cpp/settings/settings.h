@@ -70,6 +70,18 @@ struct Settings {
     bool showAnchor = true;               ///< Draw that resting area on screen.
     float anchorOpacity = 0.3f;
 
+    // --- Fire finger (experimental) ---
+    bool fireEnabled = false;             ///< A second finger presses the game's fire button while the aim is on a target.
+    int fireMode = 1;                     ///< 0 hold the button, 1 tap it again and again, 2 tap in bursts.
+    float fireRate = 8.0f;                ///< Taps a second, 2 to 15.
+    int fireBurstTaps = 3;                ///< Taps in a burst, 2 to 6.
+    float fireDelayMs = 60.0f;            ///< How long the aim must stay on a target before the first press, 0 to 300 ms.
+    bool fireVary = true;                 ///< Vary each tap's timing and place a little.
+    float fireX = 0.90f;                  ///< Where the game's fire button is, as a fraction of the display width...
+    float fireY = 0.70f;                  ///< ...and height.
+    float fireRadius = 70.0f;             ///< The button's size, in pixels.
+    bool showFireButton = true;           ///< Draw the fire button's place on screen while the fire finger is on.
+
     // --- App ---
     int touchBackend = static_cast<int>(TouchBackend::kAuto);
     bool streamerMode = false;            ///< Hide the overlay from screenshots and recordings.
@@ -88,6 +100,9 @@ struct Settings {
      * A display of no size gives the settings as they are.
      */
     TouchArea touchAreaOn(float displayWidth, float displayHeight) const;
+
+    /// Where the fire button is on a display of this size, in display pixels, its centre kept on the display.
+    TouchArea fireButtonOn(float displayWidth, float displayHeight) const;
 };
 
 }  // namespace aimbuddy
