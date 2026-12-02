@@ -6,6 +6,18 @@ Dates are in ISO-8601 (YYYY-MM-DD).
 
 ## [Unreleased]
 
+### Added
+- A fire finger (experimental). A second finger presses the game's fire button while the aim stays on the upper half of a target, beside the player's own fingers and the finger that steers the camera, each moving on its own. It holds the button, taps it again and again (2 to 15 times a second) or taps in bursts of 2 to 6, after the aim has stayed on the target for a set wait (60 ms at first), and keeps going through a target lost for under 0.1 s. Each tap can vary a little in timing and place. The fire button is placed by dragging a circle onto it in the in-game menu, as the touch area is, and the circle is drawn over the game while the finger is on. It works only while the camera finger is on. On the emulator, with the aim on a still target and 8 taps a second asked for, the merged touchscreen showed 23 taps in 3 s, each held 40 to 49 ms and 109 to 145 ms apart, while the steering finger stayed down.
+- Settings, About, Share a log for a bug report. It writes the app's version, the phone, the settings and the lines AimBuddy and its touch helper logged since it started (the latest 2000) to a file, and opens the share sheet. Release builds print almost nothing to the system log, so this is the one record of what happened.
+- For a model with no class of its own for the player, the player's own character is left out: a body box cut off by the bottom of the scanned square and at least 0.3 of its height tall, and any head inside it. On the third-person test clips, replayed through the app with the third-person model's own-character class counted as a body, boxes drawn on no player fell from 3.25, 3.94 and 4.07 a second to 1.86, 2.04 and 1.34 at 60, 30 and 15 detections a second, close to the model with the class (1.13, 1.63 and 1.29). It can be switched off under Leave out your own character.
+- The training squares' motion blur now comes in three kinds: a random direction as before, a longer sideways smear (a strafing player or a turning camera) and a smear out from the middle (moving forward or zooming in). The share of blurred squares stays 15%. No model has been trained with it yet.
+
+### Changed
+- The touch helper's virtual touchscreen has two extra slots instead of one, for the camera finger and the fire finger.
+
+### Fixed
+- A fast target that turns around between two detections is kept. Its new box can lie clear of where it was heading, and it was then lost or matched late; a moving target that no box overlaps is now tried again with both boxes widened. In the simulated game, the aim's error on a target strafing at 400 px a second and turning every half second fell from 60.7 to 57.3 px at 30 detections a second and from 78.8 to 77.2 px at 15. Other targets, crowds, cover and the camera tests are as before, but for two enemies strafing together at 15 a second, where the lock moved between them 0.65 times a second instead of 0.62.
+
 ## [0.3.5-beta.4] - 2026-12-02
 
 TFLite models, ONNX models through a conversion and several files in one import, with fixes for crashes on import and on Snapdragon 8 Elite Gen 5 phones, for the aim among enemies close together and on fast runners, and a clearer message when no touchscreen is found.
