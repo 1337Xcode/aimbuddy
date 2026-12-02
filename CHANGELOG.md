@@ -6,6 +6,10 @@ Dates are in ISO-8601 (YYYY-MM-DD).
 
 ## [Unreleased]
 
+## [0.3.5-beta.4] - 2026-12-02
+
+TFLite models, ONNX models through a conversion and several files in one import, with fixes for crashes on import and on Snapdragon 8 Elite Gen 5 phones, for the aim among enemies close together and on fast runners, and a clearer message when no touchscreen is found.
+
 ### Added
 - TFLite models. A `.tflite` export of a YOLO detector can be imported under Models, Import, as one file, beside the NCNN `.param` and `.bin` pair. It runs through LiteRT 1.4.2: on the CPU through XNNPACK, or through LiteRT's GPU delegate (OpenCL, half precision) when that is more than 20% faster on the phone and gives the CPU's answer to a test picture, the rule the Vulkan path already follows. The app reads from the model whether it takes its picture pixel by pixel (Ultralytics before 8.4.83) or as colour planes (8.4.83 and later), and whether its tensors hold floats or 8-bit integers. On the emulator, with a photo of two people on screen, two YOLO26n exports from Ultralytics' own Android releases, one of each layout, found both people, with scores within 0.04 of Ultralytics' own LiteRT inference on the frame the app read. `docs/Training.md` says how to export a model that keeps up with a game.
 
