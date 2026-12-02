@@ -11,7 +11,8 @@ using namespace aimbuddy::touch::evdev;
 namespace {
 
 constexpr int kRealSlots = 10;
-constexpr int kAimSlot = kRealSlots;   // the merged screen's extra slot
+constexpr int kAimSlot = kRealSlots;        // the merged screen's slot for the finger that steers
+constexpr int kFireSlot = kRealSlots + 1;   // and for the one that presses the fire button
 constexpr int kMaxX = 8639;
 constexpr int kMaxY = 19199;
 
@@ -223,7 +224,7 @@ private:
 /// A multiplexer with a reader on its output and a fake screen on its input.
 struct Rig {
     Rig() : Rig(makeDeviceInfo()) {}
-    explicit Rig(const TouchDeviceInfo& info) : reader(kRealSlots + 1), mux(info, &reader), screen(&mux) {}
+    explicit Rig(const TouchDeviceInfo& info) : reader(kRealSlots + kExtraFingerCount), mux(info, &reader), screen(&mux) {}
 
     StreamReader reader;
     TouchMux mux;
@@ -695,9 +696,59 @@ TEST(mux_files_a_first_finger_that_names_no_slot_under_the_slot_the_kernel_is_at
     CHECK(rig.reader.problems().empty());
 }
 
-TEST(mux_declares_one_slot_more_than_the_real_screen) {
+TEST(mux_declares_a_slot_more_than_the_real_screen_for_each_app_finger) {
     Rig rig;
-    CHECK(rig.mux.mergedSlotCount() == kRealSlots + 1);
+    CHECK(rig.mux.mergedSlotCount() == kRealSlots + 2);
+}
+
+TEST(mux_runs_the_player_the_steering_and_the_fire_finger_together) {
+    Rig rig;
+    rig.screen.down(0, 7, 1000, 2000);            // the player's thumb on the movement stick
+    rig.mux.aimDown(6000, 6000);                  // the app steers the camera
+    rig.mux.fingerDown(ExtraFinger::kFire, 7000, 15000);
+    const SeenFrame& all = rig.reader.lastFrame();
+    CHECK(all.contacts.size() == 3);
+    CHECK(all.xIn(0) == 1000 && all.xIn(kAimSlot) == 6000 && all.xIn(kFireSlot) == 7000);
+
+    // the fire finger taps while the camera finger keeps moving and the thumb keeps walking
+    rig.mux.fingerUp(ExtraFinger::kFire);
+    rig.mux.aimMove(6100, 6050);
+    rig.screen.move(0, 1100, 2000);
+    rig.mux.fingerDown(ExtraFinger::kFire, 7000, 15000);
+    const SeenFrame& after = rig.reader.lastFrame();
+    CHECK(after.contacts.size() == 3);
+    CHECK(after.xIn(0) == 1100 && after.xIn(kAimSlot) == 6100 && after.xIn(kFireSlot) == 7000);
+    CHECK(rig.mux.isAimDown());
+    CHECK(rig.reader.problems().empty());   // ids unique, the touch button right, every finger complete
+}
+
+TEST(mux_gives_each_tap_of_the_fire_finger_a_new_id) {
+    Rig rig;
+    rig.mux.aimDown(6000, 6000);
+    rig.mux.fingerDown(ExtraFinger::kFire, 7000, 15000);
+    const int first = rig.reader.lastFrame().idIn(kFireSlot);
+    rig.mux.fingerUp(ExtraFinger::kFire);
+    CHECK(!rig.reader.lastFrame().has(kFireSlot) && rig.reader.lastFrame().has(kAimSlot));
+    rig.mux.fingerDown(ExtraFinger::kFire, 7000, 15000);
+    CHECK(rig.reader.lastFrame().idIn(kFireSlot) != first);
+    CHECK(rig.reader.problems().empty());
+}
+
+TEST(mux_keeps_a_waiting_fire_lift_apart_from_waiting_moves) {
+    Rig rig;
+    rig.mux.aimDown(100, 100);
+    rig.mux.fingerDown(ExtraFinger::kFire, 7000, 15000);
+    rig.screen.send(kEvAbs, kAbsMtTrackingId, 4);   // a real group begins: the app's commands wait
+    rig.screen.send(kEvAbs, kAbsMtPositionX, 700);
+    rig.screen.send(kEvAbs, kAbsMtPositionY, 800);
+    rig.mux.aimMove(200, 200);
+    rig.mux.fingerUp(ExtraFinger::kFire);
+    rig.mux.aimMove(300, 300);
+    rig.screen.sync();
+    CHECK(!rig.mux.isFingerDown(ExtraFinger::kFire));
+    CHECK(rig.reader.lastFrame().xIn(kAimSlot) == 300);
+    CHECK(!rig.reader.lastFrame().has(kFireSlot));
+    CHECK(rig.reader.problems().empty());
 }
 
 TEST(device_info_must_be_a_protocol_b_touchscreen) {

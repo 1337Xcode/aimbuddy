@@ -51,6 +51,9 @@ public:
     void aimDown(float x, float y);
     void aimMove(float x, float y);
     void aimUp();
+    /// Presses the game's fire button with the app's second finger, at a place in display pixels.
+    void fireDown(float x, float y);
+    void fireUp();
     void ping();
 
     /// Reads what the helper has said, without waiting.

@@ -95,7 +95,7 @@ private:
     void dropClient();
     bool handleRequest(const protocol::RequestPacket& packet);
     bool handleLogin(const protocol::RequestPacket& packet);
-    void handleAim(const protocol::RequestPacket& packet);
+    void handleFinger(const protocol::RequestPacket& packet);
     void send(const protocol::ReportPacket& packet);
     void sendStatus(protocol::State state, protocol::Reason reason = protocol::Reason::kNone);
 

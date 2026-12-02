@@ -8,7 +8,7 @@ using namespace evdev;
 
 namespace {
 
-/// Axes that describe a finger's size and pressure, which the extra finger gets typical values for.
+/// Axes that describe a finger's size and pressure, which the app's fingers get typical values for.
 constexpr uint16_t kStyleAxes[] = {kAbsMtTouchMajor, kAbsMtTouchMinor, kAbsMtWidthMajor,
                                    kAbsMtWidthMinor, kAbsMtPressure};
 
@@ -52,13 +52,13 @@ void TouchMux::startContact(int slot, int32_t realId) {
     // A new contact in a slot that held one is a new pointer, so it never keeps the id the slot had.
     const int32_t previous = contact.active ? contact.outputId : -1;
     contact.active = false;
-    const bool ownIdFree = slot != aimSlot() && realId != previous && !outputIdInUse(realId);
+    const bool ownIdFree = !isExtraSlot(slot) && realId != previous && !outputIdInUse(realId);
     contact.outputId = ownIdFree ? realId : nextFreeOutputId(previous);
     contact.active = true;
     contact.trackingId = realId;
     selectSlot(slot);
     emit(kEvAbs, kAbsMtTrackingId, contact.outputId);
-    if (slot == aimSlot()) {
+    if (isExtraSlot(slot)) {
         return;
     }
     // The values the real screen will not repeat for this finger: those its slot already holds.
@@ -83,7 +83,7 @@ void TouchMux::endContact(int slot) {
 }
 
 bool TouchMux::outputIdInUse(int32_t id) const {
-    for (int slot = 0; slot <= info_.slotCount; ++slot) {
+    for (int slot = 0; slot < mergedSlotCount(); ++slot) {
         if (contacts_[slot].active && contacts_[slot].outputId == id) {
             return true;
         }
@@ -92,7 +92,7 @@ bool TouchMux::outputIdInUse(int32_t id) const {
 }
 
 int32_t TouchMux::nextFreeOutputId(int32_t avoid) {
-    for (int attempt = 0; attempt <= kMaxRealSlots + 1; ++attempt) {
+    for (int attempt = 0; attempt <= kMaxRealSlots + kExtraFingerCount; ++attempt) {
         lastPickedId_ = (lastPickedId_ + 1) % (kMaxContactId + 1);
         if (lastPickedId_ != avoid && !outputIdInUse(lastPickedId_)) {
             break;
@@ -112,7 +112,7 @@ int TouchMux::activeContactCount() const {
 void TouchMux::finishFrame() {
     // BTN_TOUCH follows the number of contacts on the merged screen. Android reads a contact as
     // hovering while the button is off, so the real screen's own button must never be passed on:
-    // it goes off when the player's last finger lifts even if the extra finger is still down.
+    // it goes off when the player's last finger lifts even if an app finger is still down.
     const bool touching = activeContactCount() > 0;
     if (touching != outputTouching_) {
         emit(kEvKey, kBtnTouch, touching ? 1 : 0);
@@ -190,15 +190,15 @@ void TouchMux::endRealFrame() {
         finishFrame();
         inRealFrame_ = false;
     }
-    // Commands for the extra finger that arrived in the middle of the group go out now, each as its own group.
-    flushQueuedAim();
+    // Commands for the app's fingers that arrived in the middle of the group go out now, each as its own group.
+    flushQueued();
 }
 
-void TouchMux::flushQueuedAim() {
-    for (int i = 0; i < queuedAimCount_; ++i) {
-        applyAim(queuedAim_[i]);
+void TouchMux::flushQueued() {
+    for (int i = 0; i < queuedCount_; ++i) {
+        apply(queued_[i]);
     }
-    queuedAimCount_ = 0;
+    queuedCount_ = 0;
 }
 
 void TouchMux::resync(const ContactSnapshot& snapshot) {
@@ -254,8 +254,8 @@ void TouchMux::resync(const ContactSnapshot& snapshot) {
     if (changed || (frameCut && !lifted)) {
         finishFrame();
     }
-    // The extra finger's commands that waited for the catch up go out now, in the order they came.
-    flushQueuedAim();
+    // The app's commands that waited for the catch up go out now, in the order they came.
+    flushQueued();
 }
 
 int TouchMux::realContactCount() const {
@@ -280,59 +280,61 @@ int TouchMux::copyRealContacts(RealContact* out, int capacity) const {
 }
 
 // ---------------------------------------------------------------------------------------------
-// The extra finger
+// The app's fingers
 // ---------------------------------------------------------------------------------------------
 
-void TouchMux::aimDown(int32_t x, int32_t y) { submitAim({AimKind::kDown, x, y}); }
+void TouchMux::fingerDown(ExtraFinger finger, int32_t x, int32_t y) { submit({finger, CommandKind::kDown, x, y}); }
 
-void TouchMux::aimMove(int32_t x, int32_t y) { submitAim({AimKind::kMove, x, y}); }
+void TouchMux::fingerMove(ExtraFinger finger, int32_t x, int32_t y) { submit({finger, CommandKind::kMove, x, y}); }
 
-void TouchMux::aimUp() { submitAim({AimKind::kUp, 0, 0}); }
+void TouchMux::fingerUp(ExtraFinger finger) { submit({finger, CommandKind::kUp, 0, 0}); }
 
-void TouchMux::submitAim(const AimCommand& command) {
+void TouchMux::submit(const FingerCommand& command) {
     // A command that is not behind an earlier one goes straight out, unless the real screen's events are in the way.
     if (!inRealFrame_ && !needsResync_) {
-        applyAim(command);
+        apply(command);
         return;
     }
     // In the middle of a group of events from the real screen, or while lost events are made good: wait
-    // for the end of the group, or for resync(). Only the newest position matters, so a move replaces a
-    // move that is still waiting.
-    if (command.kind == AimKind::kMove && queuedAimCount_ > 0 &&
-        queuedAim_[queuedAimCount_ - 1].kind == AimKind::kMove) {
-        queuedAim_[queuedAimCount_ - 1] = command;
+    // for the end of the group, or for resync(). Only the newest position matters, so a move replaces the
+    // same finger's move when that is the last command waiting.
+    const bool replacesMove = command.kind == CommandKind::kMove && queuedCount_ > 0 &&
+                              queued_[queuedCount_ - 1].kind == CommandKind::kMove &&
+                              queued_[queuedCount_ - 1].finger == command.finger;
+    if (replacesMove) {
+        queued_[queuedCount_ - 1] = command;
         return;
     }
-    if (queuedAimCount_ == kMaxQueuedAim) {
+    if (queuedCount_ == kMaxQueued) {
         // Far more commands than one group of real events can take in practice; give up on
         // keeping the group whole rather than lose a finger-up.
-        flushQueuedAim();
+        flushQueued();
     }
-    queuedAim_[queuedAimCount_++] = command;
+    queued_[queuedCount_++] = command;
 }
 
-void TouchMux::applyAim(const AimCommand& command) {
+void TouchMux::apply(const FingerCommand& command) {
     switch (command.kind) {
-        case AimKind::kDown:
-            applyAimDown(command.x, command.y);
+        case CommandKind::kDown:
+            applyDown(command.finger, command.x, command.y);
             break;
-        case AimKind::kMove:
-            applyAimMove(command.x, command.y);
+        case CommandKind::kMove:
+            applyMove(command.finger, command.x, command.y);
             break;
-        case AimKind::kUp:
-            applyAimUp();
+        case CommandKind::kUp:
+            applyUp(command.finger);
             break;
     }
 }
 
-void TouchMux::applyAimDown(int32_t x, int32_t y) {
-    if (isAimDown()) {
-        // The app only puts the finger down when it holds it up, so its lift was lost on the way (the link drops what
+void TouchMux::applyDown(ExtraFinger finger, int32_t x, int32_t y) {
+    if (isFingerDown(finger)) {
+        // The app only puts a finger down when it holds it up, so its lift was lost on the way (the link drops what
         // it cannot send at once). Sliding the finger to the new place would swing the camera across: it touches down
         // afresh, the lift in a group of its own so the two are not taken for one finger moving.
-        applyAimUp();
+        applyUp(finger);
     }
-    const int slot = aimSlot();
+    const int slot = slotOf(finger);
     startContact(slot, 0);
     for (const uint16_t code : kStyleAxes) {
         if (info_.axis(code).present) {
@@ -347,12 +349,12 @@ void TouchMux::applyAimDown(int32_t x, int32_t y) {
     finishFrame();
 }
 
-void TouchMux::applyAimMove(int32_t x, int32_t y) {
-    if (!isAimDown()) {
-        applyAimDown(x, y);
+void TouchMux::applyMove(ExtraFinger finger, int32_t x, int32_t y) {
+    if (!isFingerDown(finger)) {
+        applyDown(finger, x, y);
         return;
     }
-    const int slot = aimSlot();
+    const int slot = slotOf(finger);
     const Contact& contact = contacts_[slot];
     const int32_t newX = clampToAxis(kAbsMtPositionX, x);
     const int32_t newY = clampToAxis(kAbsMtPositionY, y);
@@ -370,11 +372,11 @@ void TouchMux::applyAimMove(int32_t x, int32_t y) {
     }
 }
 
-void TouchMux::applyAimUp() {
-    if (!isAimDown()) {
+void TouchMux::applyUp(ExtraFinger finger) {
+    if (!isFingerDown(finger)) {
         return;
     }
-    endContact(aimSlot());
+    endContact(slotOf(finger));
     finishFrame();
 }
 
@@ -383,10 +385,10 @@ void TouchMux::applyAimUp() {
 // ---------------------------------------------------------------------------------------------
 
 void TouchMux::releaseAll() {
-    queuedAimCount_ = 0;
+    queuedCount_ = 0;
     inRealFrame_ = false;
     bool lifted = false;
-    for (int slot = 0; slot <= info_.slotCount; ++slot) {
+    for (int slot = 0; slot < mergedSlotCount(); ++slot) {
         if (contacts_[slot].active) {
             endContact(slot);
             lifted = true;

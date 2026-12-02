@@ -26,14 +26,16 @@ enum class Request : uint8_t {
     kHello = 1,      ///< a: kHelloMagic, b: kVersion. Must be the first packet.
     kToken = 2,      ///< a, b: the two halves of the secret token. Must be the second packet.
     kConfigure = 3,  ///< a: display width, b: display height, c: rotation (0 to 3), all in pixels / quarter turns.
-    kEngage = 4,     ///< Take over the touchscreen so the extra finger can be added.
-    kRelease = 5,    ///< Give the touchscreen back and lift the extra finger.
+    kEngage = 4,     ///< Take over the touchscreen so the app's fingers can be added.
+    kRelease = 5,    ///< Give the touchscreen back and lift the app's fingers.
     kAimDown = 6,    ///< a, b: position (float bits) in display pixels.
     kAimMove = 7,    ///< a, b: position (float bits) in display pixels.
-    kAimUp = 8,      ///< Lift the extra finger.
+    kAimUp = 8,      ///< Lift the finger that steers the camera.
     kPing = 9,       ///< Heartbeat. The helper lets go of the touchscreen if these stop.
     kQuit = 10,      ///< Shut down.
     kPanel = 11,     ///< a: panel width, b: panel height, in pixels as the panel was built (portrait for a phone). Sent before kConfigure.
+    kFireDown = 12,  ///< a, b: position (float bits) in display pixels of the finger that presses the fire button.
+    kFireUp = 13,    ///< Lift the fire finger. Sent again after a lift, since a request the helper cannot take is dropped.
 };
 
 /// What the helper tells the app.

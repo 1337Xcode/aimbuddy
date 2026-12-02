@@ -229,7 +229,7 @@ bool TouchServer::openDevices(Reason* reason) {
     say("touchscreen %s \"%s\": %d slots, %d x %d", screenInfo_.path.c_str(), screenInfo_.name.c_str(),
         screenInfo_.device.slotCount, x.maximum - x.minimum + 1, y.maximum - y.minimum + 1);
 
-    if (const int error = virtual_.create(screenInfo_, screenInfo_.device.slotCount + 1); error != 0) {
+    if (const int error = virtual_.create(screenInfo_, screenInfo_.device.slotCount + kExtraFingerCount); error != 0) {
         say("cannot create the virtual touchscreen: %s", std::strerror(error));
         *reason = Reason::kVirtualDeviceDenied;
         return false;
@@ -499,7 +499,9 @@ bool TouchServer::handleRequest(const RequestPacket& packet) {
         case Request::kAimDown:
         case Request::kAimMove:
         case Request::kAimUp:
-            handleAim(packet);
+        case Request::kFireDown:
+        case Request::kFireUp:
+            handleFinger(packet);
             break;
         case Request::kPing:
             break;   // arriving is the whole message: lastRequestNs_ was refreshed
@@ -513,12 +515,15 @@ bool TouchServer::handleRequest(const RequestPacket& packet) {
     return true;
 }
 
-void TouchServer::handleAim(const RequestPacket& packet) {
+void TouchServer::handleFinger(const RequestPacket& packet) {
     if (phase_ != Phase::kMerging || !display_.isKnown()) {
         return;
     }
-    if (static_cast<Request>(packet.type) == Request::kAimUp) {
-        mux_->aimUp();
+    const Request request = static_cast<Request>(packet.type);
+    const bool isFire = request == Request::kFireDown || request == Request::kFireUp;
+    const ExtraFinger finger = isFire ? ExtraFinger::kFire : ExtraFinger::kAim;
+    if (request == Request::kAimUp || request == Request::kFireUp) {
+        mux_->fingerUp(finger);
     } else {
         const float x = bitsToFloat(packet.a);
         const float y = bitsToFloat(packet.b);
@@ -526,10 +531,10 @@ void TouchServer::handleAim(const RequestPacket& packet) {
             return;
         }
         const RawPoint raw = displayToRaw(x, y, display_.width, display_.height, display_.rotation, rawRange_, display_.frame());
-        if (static_cast<Request>(packet.type) == Request::kAimDown) {
-            mux_->aimDown(raw.x, raw.y);
+        if (request == Request::kAimMove) {
+            mux_->fingerMove(finger, raw.x, raw.y);
         } else {
-            mux_->aimMove(raw.x, raw.y);
+            mux_->fingerDown(finger, raw.x, raw.y);
         }
     }
     checkVirtualDevice();
