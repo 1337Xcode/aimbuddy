@@ -52,7 +52,10 @@ MIN_VISIBLE_BODY = 0.35         # a body cut by the square keeps its label if th
 MIN_VISIBLE_HEAD = 0.60
 MIN_VISIBLE_SELF = 0.15
 KEEP_EMPTY = 0.35               # share of squares with nobody in them that are kept
-BLUR_SHARE = 0.15               # share of training squares with motion blur
+BLUR_SHARE = 0.15               # share of training squares with motion blur, of three kinds:
+BLUR_KINDS = (("any", 0.40),    # along a random direction
+              ("sideways", 0.33),  # sideways and longer: a strafing player, or the camera turning
+              ("radial", 0.27))    # out from the middle: the player moving forward, or a scope zooming in
 COVER_SHARE = 0.15              # share of training squares with a player partly covered
 FACE_MAX_ASPECT = 1.3           # a labelled person no taller than this many widths...
 FACE_MIN_HEAD = 0.35            # ...whose head is over this share of its height is a face on a broadcast panel
@@ -160,15 +163,35 @@ def overlaps(first, second):
     return min(first[2], second[2]) > max(first[0], second[0]) and min(first[3], second[3]) > max(first[1], second[1])
 
 
-def motion_blur(crop, rng):
-    """Smears the square along a random direction, as a fast turn or a running player does on a phone's screen."""
-    length = rng.choice((5, 7, 9, 11))
+def line_blur(crop, length, angle):
+    """Smears the square along a line `length` pixels long at `angle` degrees (0 is sideways)."""
     kernel = np.zeros((length, length), np.float32)
     kernel[length // 2, :] = 1.0 / length
-    angle = rng.uniform(0, 180)
     matrix = cv2.getRotationMatrix2D((length / 2 - 0.5, length / 2 - 0.5), angle, 1.0)
     kernel = cv2.warpAffine(kernel, matrix, (length, length))
     return cv2.filter2D(crop, -1, kernel / max(float(kernel.sum()), 1e-6))
+
+
+def radial_blur(crop, strength, steps=6):
+    """Smears the square out from its middle: the average of copies scaled up to 1 + `strength` about the centre."""
+    height, width = crop.shape[:2]
+    centre = (width / 2 - 0.5, height / 2 - 0.5)
+    total = np.zeros(crop.shape, np.float32)
+    for step in range(steps):
+        scale = 1.0 + strength * step / max(steps - 1, 1)
+        matrix = cv2.getRotationMatrix2D(centre, 0.0, scale)
+        total += cv2.warpAffine(crop, matrix, (width, height), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT)
+    return np.clip(total / steps + 0.5, 0, 255).astype(crop.dtype)
+
+
+def motion_blur(crop, rng):
+    """Smears the square as a phone's screen does in motion, in one of the BLUR_KINDS picked by their shares."""
+    kind = rng.choices([k for k, _ in BLUR_KINDS], weights=[w for _, w in BLUR_KINDS])[0]
+    if kind == "sideways":
+        return line_blur(crop, rng.choice((9, 11, 13, 15)), rng.uniform(-10, 10))
+    if kind == "radial":
+        return radial_blur(crop, rng.uniform(0.03, 0.08))
+    return line_blur(crop, rng.choice((5, 7, 9, 11)), rng.uniform(0, 180))
 
 
 def write_square(frame, square, labels, out, name, rng, augment, drop_faces=False):

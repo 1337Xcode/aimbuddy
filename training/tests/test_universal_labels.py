@@ -34,6 +34,32 @@ def figure(top_bgr, bottom_bgr):
 
 
 @unittest.skipUnless(HAS_OPENCV, "the universal pipeline needs opencv and numpy")
+class MotionBlurTest(unittest.TestCase):
+    def test_a_sideways_smear_blurs_upright_edges_and_keeps_level_ones(self):
+        image = np.zeros((64, 64, 3), np.uint8)
+        image[:, 32:] = 255           # an upright edge
+        image[48:, :] = 128           # a level one below it
+        smeared = cut_squares.line_blur(image, 11, 0.0)
+        self.assertTrue(0 < smeared[20, 30, 0] < 255)   # beside the upright edge: grey now
+        self.assertEqual(int(smeared[47, 10, 0]), 0)     # above the level edge: still black
+        self.assertEqual(int(smeared[52, 10, 0]), 128)   # below it: still the same grey
+
+    def test_a_radial_smear_keeps_the_middle_and_blurs_the_rim(self):
+        image = np.zeros((101, 101, 3), np.uint8)
+        image[::4, :] = 255           # level stripes
+        smeared = cut_squares.radial_blur(image, 0.08)
+        self.assertEqual(int(smeared[50, 50, 0]), int(image[50, 50, 0]))   # the middle does not move
+        rim = smeared[2:8, 40:60, 0].astype(np.int32)
+        self.assertLess(int(rim.max() - rim.min()), 200)                   # the stripes near the rim run together
+
+    def test_every_kind_of_blur_comes_up(self):
+        rng = random.Random(3)
+        kinds = {rng.choices([k for k, _ in cut_squares.BLUR_KINDS],
+                             weights=[w for _, w in cut_squares.BLUR_KINDS])[0] for _ in range(200)}
+        self.assertEqual(kinds, {"any", "sideways", "radial"})
+
+
+@unittest.skipUnless(HAS_OPENCV, "the universal pipeline needs opencv and numpy")
 class OwnCharacterTest(unittest.TestCase):
     def test_a_tall_figure_low_in_the_middle_stands_in_the_own_place(self):
         # a 1280 x 720 frame: the third-person camera draws the player low and a little left of the middle
