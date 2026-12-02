@@ -132,6 +132,9 @@ public:
     /// The player's "minimum confidence" setting; retunes the detector and the tracker. Thread safe.
     void setConfidenceThreshold(float threshold) { confidence_.store(threshold, std::memory_order_relaxed); }
 
+    /// Whether to leave out the player's own character when the model has no class for it (see removeOwnCharacter()). Thread safe.
+    void setIgnoreOwnCharacter(bool ignore) { ignoreOwnCharacter_.store(ignore, std::memory_order_relaxed); }
+
     /// The most detections a second to run, for when the phone is getting hot. Zero or less lifts the limit. Thread safe.
     /// The camera is looked at no more often than that either.
     void setMaxRate(float perSecond) {
@@ -207,6 +210,7 @@ private:
     std::thread worker_;
     std::atomic<bool> running_{false};
     std::atomic<float> confidence_{0.5f};
+    std::atomic<bool> ignoreOwnCharacter_{true};
 #ifdef AIMBUDDY_DEBUG_HOOKS
     struct SyntheticScene {
         int64_t sceneNs = 0;

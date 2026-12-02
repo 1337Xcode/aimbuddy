@@ -1047,6 +1047,8 @@ bool drawVisualsTab(Settings& s) {
         changed |= drawColourSection(s);
     } else {
         changed |= menu::Slider(T(Key::Confidence), &s.confidence, 0.1f, 0.95f, "%.2f");
+        changed |= ImGui::Checkbox(T(Key::IgnoreOwnCharacter), &s.ignoreOwnCharacter);
+        menu::Footnote(T(Key::IgnoreOwnCharacterHint));
     }
     changed |= menu::Slider(T(Key::DetectionZone), &s.detectionZoneRadius, 100.0f, 650.0f, "%.0f px");
     ImGui::Separator();

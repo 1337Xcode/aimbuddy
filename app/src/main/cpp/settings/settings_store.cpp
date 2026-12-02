@@ -50,6 +50,7 @@ void visitFields(Settings_& s, Visitor&& visit) {
     visit("colourValue", s.colourValue);
     visit("colourTolerance", s.colourTolerance);
     visit("colourMinHeight", s.colourMinHeight);
+    visit("ignoreOwnCharacter", s.ignoreOwnCharacter);
     visit("aimZone", s.aimZone);
     visit("aimStrength", s.aimStrength);
     visit("aimFovRadius", s.aimFovRadius);

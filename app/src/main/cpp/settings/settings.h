@@ -46,6 +46,7 @@ struct Settings {
     float colourValue = 0.4f;             ///< The darkest a pixel may be and still count, 0 to 1.
     float colourTolerance = 14.0f;        ///< How far either side of the hue still counts, in degrees.
     float colourMinHeight = 40.0f;        ///< Patches of the colour shorter than this, in screen pixels, are not targets.
+    bool ignoreOwnCharacter = true;       ///< Leave out the player's own character when the model has no class for it.
 
     // --- Aim assist ---
     bool assistEnabled = false;

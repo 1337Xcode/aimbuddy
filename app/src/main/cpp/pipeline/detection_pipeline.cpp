@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <cstring>
 
+#include "../core/own_character.h"
 #include "../utils/logger.h"
 
 namespace aimbuddy {
@@ -559,6 +560,9 @@ void DetectionPipeline::run() {
             trialMarked = false;
         }
 
+        if (!byColour && ignoreOwnCharacter_.load(std::memory_order_relaxed)) {
+            batch.count = removeOwnCharacter(batch.detections, batch.count, batch.scanned, profile_);
+        }
         const int64_t arrivedNs = steadyNowNs();
         tracker_.update(batch.detections, batch.count, batch.captureNs, &batch.scanned, arrivedNs);
         if (observer_) {

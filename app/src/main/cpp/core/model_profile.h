@@ -33,11 +33,16 @@ struct ModelProfile {
     int declaredClassCount = 0;               ///< Classes the description lists; 0 means unknown.
     bool endToEndOutput = false;              ///< The model emits final detections (no NMS needed).
     int inputSize = 0;                        ///< Width and height of the network input; 0 means work it out.
+    bool declaresIgnore = false;              ///< The description names a class "ignore": the model leaves out the player
+                                              ///< and teammates itself (see removeOwnCharacter()).
 
     /// Role of a class id; classes the description does not list are ignored.
     ClassRole roleOf(int classId) const {
         return (classId >= 0 && classId < kMaxModelClasses) ? roles[classId] : ClassRole::kIgnore;
     }
+
+    /// True when the model's description names a class to ignore, as the AimBuddy models do for the player's own character.
+    bool hasIgnoreClass() const { return declaresIgnore; }
 
     /// True when the model has a class dedicated to heads.
     bool hasHeadClass() const {
@@ -89,6 +94,8 @@ struct ModelProfile {
                 profile.roles[index] = ClassRole::kBody;
             } else if (word == "head") {
                 profile.roles[index] = ClassRole::kHead;
+            } else if (word == "ignore") {
+                profile.declaresIgnore = true;
             }
             ++index;
             start = end + 1;

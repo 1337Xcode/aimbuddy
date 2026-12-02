@@ -575,6 +575,7 @@ Java_com_aimbuddy_NativeBridge_onFrame(JNIEnv* env, jclass /* clazz */, jobject 
     }
     const Settings settings = g_settingsStore.get();
     g_pipeline.setConfidenceThreshold(settings.confidence);
+    g_pipeline.setIgnoreOwnCharacter(settings.ignoreOwnCharacter);
     g_pipeline.setColourTarget(makeColourTarget(settings));
     // The region is copied before this call returns, so the buffer can be recycled right away.
     g_pipeline.capture().setZoneRadius(settings.detectionZoneRadius);

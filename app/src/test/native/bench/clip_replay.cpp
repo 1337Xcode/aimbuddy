@@ -19,6 +19,7 @@
 
 #include "core/camera_motion.h"
 #include "core/detection_decoder.h"
+#include "core/own_character.h"
 #include "core/geometry.h"
 #include "core/global_motion.h"
 #include "core/model_profile.h"
@@ -170,10 +171,11 @@ bool replay(const std::string& folder, double perSecond, double latencyMs, float
             const PendingResult result = pending.front();
             pending.pop_front();
             const float* tensor = raw.data() + tensorFloats * static_cast<size_t>(result.frame);
-            const int count = decodeDetections(tensor, meta.rows, meta.cols, spec, params, profile, boxes, kMaxDetections);
-            for (int i = 0; i < count; ++i) {
+            const int decoded = decodeDetections(tensor, meta.rows, meta.cols, spec, params, profile, boxes, kMaxDetections);
+            for (int i = 0; i < decoded; ++i) {
                 detections[i] = mapToScreen(boxes[i], meta.square, geometry, meta.inputSize);
             }
+            const int count = removeOwnCharacter(detections, decoded, scanned, profile);   // as the pipeline does
             tracker.update(detections, count, result.captureNs, &scanned, result.arrivalNs);
         }
 
