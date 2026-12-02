@@ -120,6 +120,7 @@ fun SettingsScreen(
         item { OverlayGroup(settings, actions) }
         item { DetectionGroup(settings, actions) }
         item { AimGroup(settings, actions) }
+        item { FireGroup(settings, actions) }
         item { CameraGroup(settings, actions) }
         item { TouchGroup(settings, actions) }
         item { AppGroup(settings, appearance, actions) }
@@ -260,6 +261,14 @@ private fun DetectionGroup(settings: SettingsView, actions: SettingsActions) {
                     onValueChange = { actions.set("confidence", it.toString()) },
                 )
             }
+            row {
+                SwitchRow(
+                    title = stringResource(R.string.s_ignore_own),
+                    subtitle = stringResource(R.string.s_ignore_own_hint),
+                    checked = settings.bool("ignoreOwnCharacter", true),
+                    onCheckedChange = { actions.set("ignoreOwnCharacter", if (it) "1" else "0") },
+                )
+            }
         }
         row {
             val zone = settings.float("detectionZoneRadius", 200f)
@@ -330,6 +339,68 @@ private fun AimGroup(settings: SettingsView, actions: SettingsActions) {
                 onSelect = { actions.set("aimSwitching", it.toString()) },
             )
         }
+    }
+}
+
+/** The fire finger: whether it presses the game's fire button on a target, and how. Its place is set over the game. */
+@Composable
+private fun FireGroup(settings: SettingsView, actions: SettingsActions) {
+    val enabled = settings.bool("fireEnabled", false)
+    val mode = settings.int("fireMode", 1).coerceIn(0, 2)
+    Group(title = stringResource(R.string.settings_fire), footer = stringResource(R.string.s_fire_footer)) {
+        row {
+            SwitchRow(
+                title = stringResource(R.string.s_fire_enable),
+                checked = enabled,
+                onCheckedChange = { actions.set("fireEnabled", if (it) "1" else "0") },
+            )
+        }
+        if (!enabled) {
+            return@Group
+        }
+        row {
+            SegmentedRow(
+                title = stringResource(R.string.s_fire_mode),
+                options = listOf(stringResource(R.string.s_fire_hold), stringResource(R.string.s_fire_tap), stringResource(R.string.s_fire_burst)),
+                selected = mode,
+                onSelect = { actions.set("fireMode", it.toString()) },
+            )
+        }
+        if (mode != 0) {
+            row {
+                val rate = settings.float("fireRate", 8f)
+                SliderRow(
+                    title = stringResource(R.string.s_fire_rate),
+                    value = rate,
+                    range = 2f..15f,
+                    valueText = "${rate.roundToInt()} /s",
+                    onValueChange = { actions.set("fireRate", it.roundToInt().toString()) },
+                )
+            }
+        }
+        if (mode == 2) {
+            row {
+                val taps = settings.int("fireBurstTaps", 3).toFloat()
+                SliderRow(
+                    title = stringResource(R.string.s_fire_burst_taps),
+                    value = taps,
+                    range = 2f..6f,
+                    valueText = "${taps.roundToInt()}",
+                    onValueChange = { actions.set("fireBurstTaps", it.roundToInt().toString()) },
+                )
+            }
+        }
+        row {
+            val delay = settings.float("fireDelayMs", 60f)
+            SliderRow(
+                title = stringResource(R.string.s_fire_delay),
+                value = delay,
+                range = 0f..300f,
+                valueText = "${delay.roundToInt()} ms",
+                onValueChange = { actions.set("fireDelayMs", it.roundToInt().toString()) },
+            )
+        }
+        toggleRow("fireVary", R.string.s_fire_vary, default = true, settings, actions)
     }
 }
 
