@@ -65,6 +65,20 @@ class TouchHelperTest {
         assertEquals("aimtouch: no touchscreen found", awaitLog(helper))
     }
 
+    @Test
+    fun stoppingAfterAFailureReadsEveryLineTheHelperPrinted() {
+        val program = FakeProgram()
+        val helper = HelperProcess(program)
+        program.output.write("listening 41234\n".toByteArray())
+        assertEquals(41234, helper.awaitPort(10_000))
+
+        // The failure reaches the app over the socket while these lines are still in the pipe.
+        val lines = (0 until 12).map { "aimtouch: not a touchscreen: /dev/input/event$it" }
+        program.errors.write(lines.joinToString("\n", postfix = "\n").toByteArray())
+
+        assertEquals((listOf("listening 41234") + lines).joinToString("\n"), helper.stopAndReadAll(10_000))
+    }
+
     /** The log once the reader threads have caught up: they run apart from the wait for the port. */
     private fun awaitLog(helper: HelperProcess): String {
         val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)

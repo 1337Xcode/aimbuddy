@@ -141,7 +141,7 @@ class TouchHelper(private val context: Context) {
             Log.i(TAG, "Touch helper connected through $route")
             return Outcome.Connected(route)
         }
-        val log = helperLog()
+        val log = helper?.stopAndReadAll(HELPER_OUTPUT_MS).orEmpty().ifBlank { startError }
         Log.w(TAG, "Touch helper through $route failed with reason $reason: $log")
         stop()
         return Outcome.Failed(reason, Reason.describe(reason) + if (log.isNotBlank()) "\n$log" else "")
@@ -186,5 +186,8 @@ class TouchHelper(private val context: Context) {
 
         // Starting the helper takes a few milliseconds; this only matters when something is wrong.
         const val HELPER_START_MS = 5000L
+
+        // After a failure, how long to wait for the rest of what the helper printed: it says why just before it stops.
+        const val HELPER_OUTPUT_MS = 1000L
     }
 }

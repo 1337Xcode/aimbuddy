@@ -24,10 +24,11 @@ class HelperProcess(private val process: Process, private val noteLine: (String)
     private val lock = Any()
     private val lines = ArrayDeque<String>()
     private val port = CompletableFuture<Int>()
+    private val readers: List<Thread>
 
     init {
         // Read both outputs as they come, so neither pipe fills up and stalls the helper.
-        thread(name = "aimtouch-output", isDaemon = true) {
+        val output = thread(name = "aimtouch-output", isDaemon = true) {
             try {
                 readLines(process.inputStream) { line ->
                     LISTENING.matchEntire(line.trim())?.let { port.complete(it.groupValues[1].toInt()) }
@@ -36,9 +37,10 @@ class HelperProcess(private val process: Process, private val noteLine: (String)
                 port.complete(NOT_LISTENING)   // the output ended: the helper is gone (no effect if it already spoke)
             }
         }
-        thread(name = "aimtouch-errors", isDaemon = true) {
+        val errors = thread(name = "aimtouch-errors", isDaemon = true) {
             readLines(process.errorStream) {}
         }
+        readers = listOf(output, errors)
     }
 
     /** Keeps every line of [stream] in the log and hands it to [onLine], until the stream ends. */
@@ -84,6 +86,19 @@ class HelperProcess(private val process: Process, private val noteLine: (String)
     /** Ends the helper. It also ends by itself when the app disconnects. */
     fun stop() {
         process.destroy()
+    }
+
+    /**
+     * Ends the helper and waits, up to [timeoutMs], until everything it printed has been read. A helper that gives up
+     * says why on its error output just before it reports the failure, and those lines can arrive after the report.
+     */
+    fun stopAndReadAll(timeoutMs: Long): String {
+        process.destroy()
+        val endMs = System.currentTimeMillis() + timeoutMs
+        for (reader in readers) {
+            reader.join((endMs - System.currentTimeMillis()).coerceAtLeast(1))
+        }
+        return log()
     }
 
     companion object {

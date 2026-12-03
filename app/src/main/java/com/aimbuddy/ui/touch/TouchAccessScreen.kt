@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -178,14 +179,14 @@ private fun TestResult(test: TouchTest, route: Int) {
             )
             val helperLog = helperLogOf(test.detail)
             if (helperLog.isNotBlank()) {
-                Text(text = helperLog, style = MaterialTheme.typography.bodySmall, color = palette.textDim, maxLines = HELPER_LOG_LINES)
+                // every line, and selectable: the one that names the touchscreen is often the last, and players copy them into reports
+                SelectionContainer {
+                    Text(text = helperLog, style = MaterialTheme.typography.bodySmall, color = palette.textDim)
+                }
             }
         }
     }
 }
-
-/** The most lines of what the helper printed that the screen shows. */
-private const val HELPER_LOG_LINES = 6
 
 /** The sentence for a reason the helper could not be used. `route` is the player's choice: 1 Shizuku, 2 root, 0 whichever works. */
 @StringRes
