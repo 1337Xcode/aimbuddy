@@ -119,6 +119,11 @@ class CaptureSession(
         try {
             val image = source.acquireLatestImage() ?: return
             try {
+                // A frame soon after the last one passed on is handed back untouched: see MIN_FRAME_GAP_NS.
+                if (image.timestamp - lastPassedNs in 0 until MIN_FRAME_GAP_NS) {
+                    return
+                }
+                lastPassedNs = image.timestamp
                 // Native code copies the detector's region before returning, so the buffer
                 // can be handed straight back to the compositor afterwards.
                 val buffer = image.hardwareBuffer
@@ -145,8 +150,17 @@ class CaptureSession(
         return width to height
     }
 
+    /** Capture time of the last frame passed to the detector, on the images' clock. Capture thread only. */
+    private var lastPassedNs = Long.MIN_VALUE / 2
+
     private companion object {
         const val TAG = "CaptureSession"
+
+        // The mirror delivers a frame at every refresh of the display, 120 or 165 a second on some phones, and each
+        // frame passed on is locked (which waits for the GPU), copied and looked at for camera movement, competing
+        // with the game. Detection runs at most about 60 times a second, so frames closer together than this, about
+        // 70 a second, are handed back at once.
+        const val MIN_FRAME_GAP_NS = 14_000_000L
 
         // The detector looks at a region of at most 448 px, so a wider capture only costs the
         // phone GPU time without helping detection.
