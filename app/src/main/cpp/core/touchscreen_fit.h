@@ -16,13 +16,16 @@ struct DeviceTraits {
 /// How well a device matches a phone's touchscreen.
 enum class TouchscreenFit {
     kNone,      ///< Not a touchscreen the multiplexer can copy.
-    kPossible,  ///< Multi-touch with slots, but it does not announce itself as a direct touchscreen (some drivers, emulators).
+    kPossible,  ///< Multi-touch, but it does not announce itself as a direct touchscreen (some drivers, emulators).
     kLikely,    ///< A direct multi-touch device with a touch button, which is what phones have.
 };
 
-/// Judges a device from what it reports. A touchpad never counts.
+/**
+ * Judges a device from what it reports. A touchpad never counts. A screen without slots speaks the old protocol A
+ * (Huawei's and Honor's drivers do), which ProtocolAConverter reads; one with slots must give its contacts ids.
+ */
 inline TouchscreenFit classifyTouchscreen(const DeviceTraits& traits) {
-    if (!traits.slots || !traits.positions || !traits.trackingId || traits.pointer) {
+    if (!traits.positions || traits.pointer || (traits.slots && !traits.trackingId)) {
         return TouchscreenFit::kNone;
     }
     return traits.direct && traits.touchButton ? TouchscreenFit::kLikely : TouchscreenFit::kPossible;
@@ -39,8 +42,8 @@ inline const char* whyNotATouchscreen(const DeviceTraits& traits) {
     if (!traits.positions) {
         return "reports no touch positions";
     }
-    if (!traits.slots || !traits.trackingId) {
-        return "reports touches in the old way, without numbered contacts";
+    if (traits.slots && !traits.trackingId) {
+        return "numbers its contacts but gives them no ids";
     }
     return nullptr;
 }

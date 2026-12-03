@@ -19,6 +19,7 @@ struct TouchscreenInfo {
     std::string phys;
     input_id id{};
     TouchDeviceInfo device;
+    bool protocolA = false;   ///< It numbers no slots: its events go through a ProtocolAConverter.
     std::array<input_absinfo, evdev::kMtAxisCount> absinfo{};   ///< Full range details, by axis index.
 
     int64_t area() const;

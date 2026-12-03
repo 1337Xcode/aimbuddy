@@ -43,6 +43,24 @@ std::string readText(int fd, unsigned long request) {
     return buffer;
 }
 
+/// Fingers a protocol A screen with no ids is followed for: as many as phones report.
+constexpr int kProtocolAFingers = 10;
+
+/**
+ * Fills in what a protocol A screen does not say: a slot for each id it can give a finger (16 for Huawei's driver), and
+ * a range of contact ids for the merged screen when it gives none.
+ */
+void describeProtocolA(TouchscreenInfo* info, bool hasTrackingIds) {
+    info->protocolA = true;
+    const AxisRange& ids = info->device.axis(kAbsMtTrackingId);
+    info->device.slotCount =
+        hasTrackingIds ? std::clamp(ids.maximum - ids.minimum + 1, 2, kMaxRealSlots) : kProtocolAFingers;
+    if (!hasTrackingIds) {
+        info->device.axis(kAbsMtTrackingId) = {true, 0, kMaxContactId};
+        info->absinfo[axisIndex(kAbsMtTrackingId)].maximum = kMaxContactId;
+    }
+}
+
 /**
  * Describes the device at `path` if it is a touchscreen the multiplexer can copy, and says how
  * well it fits (see classifyTouchscreen). Otherwise `refused` says why: the device's name and the
@@ -85,9 +103,6 @@ bool describeTouchscreen(const std::string& path, TouchscreenInfo* out, Touchscr
     info.phys = readText(fd, EVIOCGPHYS(256));
     ioctl(fd, EVIOCGID, &info.id);
 
-    input_absinfo slotRange{};
-    ioctl(fd, EVIOCGABS(ABS_MT_SLOT), &slotRange);
-    info.device.slotCount = slotRange.maximum + 1;
     for (uint16_t code = kMtAxisFirst; code <= kMtAxisLast; ++code) {
         if (!isBitSet(absBits, code)) {
             continue;
@@ -98,6 +113,13 @@ bool describeTouchscreen(const std::string& path, TouchscreenInfo* out, Touchscr
         }
         info.absinfo[axisIndex(code)] = range;
         info.device.axis(code) = {true, range.minimum, range.maximum};
+    }
+    if (traits.slots) {
+        input_absinfo slotRange{};
+        ioctl(fd, EVIOCGABS(ABS_MT_SLOT), &slotRange);
+        info.device.slotCount = slotRange.maximum + 1;
+    } else {
+        describeProtocolA(&info, traits.trackingId);
     }
     ::close(fd);
 

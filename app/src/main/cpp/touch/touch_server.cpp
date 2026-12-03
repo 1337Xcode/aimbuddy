@@ -226,8 +226,14 @@ bool TouchServer::openDevices(Reason* reason) {
     const AxisRange& x = screenInfo_.device.axis(evdev::kAbsMtPositionX);
     const AxisRange& y = screenInfo_.device.axis(evdev::kAbsMtPositionY);
     rawRange_ = {x.minimum, x.maximum, y.minimum, y.maximum};
-    say("touchscreen %s \"%s\": %d slots, %d x %d", screenInfo_.path.c_str(), screenInfo_.name.c_str(),
-        screenInfo_.device.slotCount, x.maximum - x.minimum + 1, y.maximum - y.minimum + 1);
+    say("touchscreen %s \"%s\": %d slots%s, %d x %d", screenInfo_.path.c_str(), screenInfo_.name.c_str(),
+        screenInfo_.device.slotCount, screenInfo_.protocolA ? " (protocol A)" : "", x.maximum - x.minimum + 1,
+        y.maximum - y.minimum + 1);
+    protocolA_.reset();
+    if (screenInfo_.protocolA) {
+        protocolA_ = std::make_unique<ProtocolAConverter>(screenInfo_.device.slotCount,
+                                                          screenInfo_.device.axis(evdev::kAbsMtTrackingId).maximum < kMaxContactId);
+    }
 
     if (const int error = virtual_.create(screenInfo_, screenInfo_.device.slotCount + kExtraFingerCount); error != 0) {
         say("cannot create the virtual touchscreen: %s", std::strerror(error));
@@ -574,7 +580,11 @@ void TouchServer::drainTouchscreen(TouchMux* target) {
             return;
         }
         for (int i = 0; i < count; ++i) {
-            target->onRealEvent(events[i].type, events[i].code, events[i].value);
+            if (protocolA_) {
+                protocolA_->onEvent(events[i].type, events[i].code, events[i].value, target);
+            } else {
+                target->onRealEvent(events[i].type, events[i].code, events[i].value);
+            }
         }
         if (target->needsResync()) {
             catchUp(target);
@@ -594,7 +604,7 @@ void TouchServer::catchUp(TouchMux* target) {
     while (screen_.readEvents(discarded, kEventsPerRead) == kEventsPerRead) {
     }
     ContactSnapshot snapshot;
-    if (!screen_.readSnapshot(screenInfo_.device, &snapshot)) {
+    if (!readContacts(&snapshot)) {
         say("cannot read the touchscreen's state");
         disengage(Reason::kDeviceLost);
         stop(kExitDeviceLost);
@@ -603,10 +613,18 @@ void TouchServer::catchUp(TouchMux* target) {
     target->resync(snapshot);
 }
 
+bool TouchServer::readContacts(ContactSnapshot* snapshot) {
+    if (protocolA_) {
+        *snapshot = protocolA_->snapshot();
+        return true;
+    }
+    return screen_.readSnapshot(screenInfo_.device, snapshot);
+}
+
 void TouchServer::resetObserver() {
     observer_ = std::make_unique<TouchMux>(screenInfo_.device, &g_discard);
     ContactSnapshot snapshot;
-    if (screen_.readSnapshot(screenInfo_.device, &snapshot)) {
+    if (readContacts(&snapshot)) {
         observer_->resync(snapshot);
     }
 }
@@ -697,7 +715,7 @@ void TouchServer::grabNow() {
     // The kernel's current slot outlives a touch, and the next touch names no slot when it uses that one, so a
     // multiplexer that assumed slot 0 would file that finger under the wrong slot.
     ContactSnapshot snapshot;
-    if (screen_.readSnapshot(screenInfo_.device, &snapshot)) {
+    if (readContacts(&snapshot)) {
         mux_->resync(snapshot);
     } else {
         say("cannot read the touchscreen's current slot: assuming the first");

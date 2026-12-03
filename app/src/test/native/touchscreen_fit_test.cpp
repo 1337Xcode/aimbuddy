@@ -43,16 +43,24 @@ TEST(a_touchpad_is_never_a_fit) {
     CHECK(classifyTouchscreen(traits) == TouchscreenFit::kNone);
 }
 
-TEST(a_device_without_slots_or_positions_is_not_a_fit) {
-    DeviceTraits noSlots = phoneScreen();
-    noSlots.slots = false;
-    CHECK(classifyTouchscreen(noSlots) == TouchscreenFit::kNone);
+TEST(a_device_without_positions_or_with_slots_but_no_ids_is_not_a_fit) {
     DeviceTraits noPositions = phoneScreen();
     noPositions.positions = false;
     CHECK(classifyTouchscreen(noPositions) == TouchscreenFit::kNone);
     DeviceTraits noTrackingId = phoneScreen();
     noTrackingId.trackingId = false;
     CHECK(classifyTouchscreen(noTrackingId) == TouchscreenFit::kNone);
+}
+
+TEST(a_protocol_a_screen_is_a_fit) {
+    // Huawei's and Honor's touchscreens: positions and ids, but no slots
+    DeviceTraits protocolA = phoneScreen();
+    protocolA.slots = false;
+    CHECK(classifyTouchscreen(protocolA) == TouchscreenFit::kLikely);
+    protocolA.trackingId = false;   // a driver that does not number its fingers either
+    CHECK(classifyTouchscreen(protocolA) == TouchscreenFit::kLikely);
+    protocolA.direct = false;       // an accessibility wrapper that copies the screen without being one
+    CHECK(classifyTouchscreen(protocolA) == TouchscreenFit::kPossible);
 }
 
 TEST(the_reason_a_device_is_refused_is_named) {
@@ -62,10 +70,9 @@ TEST(the_reason_a_device_is_refused_is_named) {
     CHECK(std::string(whyNotATouchscreen(touchpad)) == "a touchpad that moves a pointer");
     DeviceTraits keys;
     CHECK(std::string(whyNotATouchscreen(keys)) == "reports no touch positions");
-    // Multi-touch protocol A, as some PC emulators and old drivers have: positions but no slots.
-    DeviceTraits protocolA = phoneScreen();
-    protocolA.slots = false;
-    CHECK(std::string(whyNotATouchscreen(protocolA)) == "reports touches in the old way, without numbered contacts");
+    DeviceTraits slotsWithoutIds = phoneScreen();
+    slotsWithoutIds.trackingId = false;
+    CHECK(std::string(whyNotATouchscreen(slotsWithoutIds)) == "numbers its contacts but gives them no ids");
     // Every device the classification refuses has a reason.
-    CHECK(classifyTouchscreen(protocolA) == TouchscreenFit::kNone);
+    CHECK(classifyTouchscreen(slotsWithoutIds) == TouchscreenFit::kNone);
 }

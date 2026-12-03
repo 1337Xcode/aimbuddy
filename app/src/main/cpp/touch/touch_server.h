@@ -7,6 +7,7 @@
 
 #include "core/player_fingers.h"
 #include "core/screen_mapping.h"
+#include "core/protocol_a.h"
 #include "core/touch_protocol.h"
 #include "evdev_device.h"
 
@@ -102,6 +103,8 @@ private:
     // The touchscreen.
     void readTouchscreen();
     void drainTouchscreen(TouchMux* target);
+    /// The real screen's fingers now: asked of the kernel, or of the converter for a protocol A screen.
+    bool readContacts(ContactSnapshot* snapshot);
     void catchUp(TouchMux* target);
     void resetObserver();
     void readKeys(int fd);
@@ -138,6 +141,7 @@ private:
     RawRange rawRange_;
     RealTouchscreen screen_;
     VirtualTouchscreen virtual_;
+    std::unique_ptr<ProtocolAConverter> protocolA_;   ///< Reads a protocol A screen; null for a protocol B one.
     std::unique_ptr<TouchMux> observer_;   ///< Follows the real screen's fingers while it is not taken over.
     std::unique_ptr<TouchMux> mux_;        ///< Merges the screen and the extra finger while it is.
 

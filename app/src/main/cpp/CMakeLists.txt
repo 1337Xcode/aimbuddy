@@ -260,6 +260,7 @@ add_executable(aimtouch
     touch/touch_server.cpp
     touch/evdev_device.cpp
     core/player_fingers.cpp
+    core/protocol_a.cpp
     core/touch_mux.cpp
 )
 target_include_directories(aimtouch PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
