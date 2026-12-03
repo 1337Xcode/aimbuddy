@@ -6,6 +6,10 @@ Dates are in ISO-8601 (YYYY-MM-DD).
 
 ## [Unreleased]
 
+## [0.3.5-beta.5] - 2026-12-03
+
+A fire finger that taps or holds the fire button on target, touch access on Huawei and Honor phones, less work per frame on phones with fast displays, and a log to share with bug reports.
+
 ### Added
 - A fire finger (experimental). A second finger presses the game's fire button while the aim stays on the upper half of a target, beside the player's own fingers and the finger that steers the camera, each moving on its own. It holds the button, taps it again and again (2 to 15 times a second) or taps in bursts of 2 to 6, after the aim has stayed on the target for a set wait (60 ms at first), and keeps going through a target lost for under 0.1 s. Each tap can vary a little in timing and place. The fire button is placed by dragging a circle onto it in the in-game menu, as the touch area is, and the circle is drawn over the game while the finger is on. It works only while the camera finger is on. On the emulator, with the aim on a still target and 8 taps a second asked for, the merged touchscreen showed 23 taps in 3 s, each held 40 to 49 ms and 109 to 145 ms apart, while the steering finger stayed down.
 - Settings, About, Share a log for a bug report. It writes the app's version, the phone, the settings and the lines AimBuddy and its touch helper logged since it started (the latest 2000) to a file, and opens the share sheet. Release builds print almost nothing to the system log, so this is the one record of what happened.
@@ -14,8 +18,11 @@ Dates are in ISO-8601 (YYYY-MM-DD).
 
 ### Changed
 - The touch helper's virtual touchscreen has two extra slots instead of one, for the camera finger and the fire finger.
+- At most about 70 captured frames a second are passed to the detector; the rest are handed back as they arrive. The screen mirror delivers one at every refresh of the display, 120 or 165 a second on some phones, and each one passed on was locked, copied and looked at for camera movement while detection used at most about 60. A look took 5.3 ms on the emulator, so at 165 a second that was about 0.9 s of processor time every second, and about 0.3 s now. This was not measured on such a phone.
 
 ### Fixed
+- Touch access works with the touchscreens of Huawei and Honor phones. Their drivers use the older multi-touch protocol, which lists the fingers in each report with no numbered slots, and the touch helper refused them as having no touchscreen it could use. Such a screen is now read through a converter that gives each finger a slot of its own for as long as it is down. On the emulator, a test touchscreen that speaks that protocol was found, a finger dragged on it for 2 s reached the game as one touch with 100 moves, and the camera and fire fingers worked beside it. It was not tested on a Huawei or Honor phone.
+- After a failed touch test, every line the touch helper printed is shown, and can be selected and copied. Only the first six were shown, which hid the line about the touchscreen on phones with many input devices, and the helper's last lines could arrive after the failure was shown, leaving only the first.
 - A fast target that turns around between two detections is kept. Its new box can lie clear of where it was heading, and it was then lost or matched late; a moving target that no box overlaps is now tried again with both boxes widened. In the simulated game, the aim's error on a target strafing at 400 px a second and turning every half second fell from 60.7 to 57.3 px at 30 detections a second and from 78.8 to 77.2 px at 15. Other targets, crowds, cover and the camera tests are as before, but for two enemies strafing together at 15 a second, where the lock moved between them 0.65 times a second instead of 0.62.
 
 ## [0.3.5-beta.4] - 2026-12-02
